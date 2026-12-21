@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useCallback, useRef, useEffect } from "react"
-import { ChevronDown, ChevronUp } from "lucide-react"
+import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -28,6 +28,9 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     html: challenge.template_html ?? "",
     css: challenge.template_css ?? "",
   })
+  const draftKey = `uxclash:draft:${challenge.slug}`
+  const [editorKey, setEditorKey] = useState(0)
+  const [resetOpen, setResetOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [briefOpen, setBriefOpen] = useState(false)
@@ -86,10 +89,53 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     }
   }, [])
 
-  const handleChange = useCallback((c: { html: string; css: string }) => {
-    setCode(c)
-    codeRef.current = c
-  }, [])
+  // Restore a saved draft (localStorage is only readable on the client, after hydration).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftKey)
+      if (!raw) return
+      const d = JSON.parse(raw)
+      if (typeof d?.html !== "string" || typeof d?.css !== "string") return
+      codeRef.current = d
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCode(d)
+      setEditorKey((k) => k + 1)
+    } catch {
+      // corrupt or blocked storage: start from the template
+    }
+  }, [draftKey])
+
+  const saveDraft = useCallback(() => {
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(codeRef.current))
+    } catch {
+      // storage full or blocked: drafts are best effort
+    }
+  }, [draftKey])
+
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(null)
+  const handleChange = useCallback(
+    (c: { html: string; css: string }) => {
+      setCode(c)
+      codeRef.current = c
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(saveDraft, 500)
+    },
+    [saveDraft],
+  )
+
+  const doReset = useCallback(() => {
+    const t = { html: challenge.template_html ?? "", css: challenge.template_css ?? "" }
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    try {
+      localStorage.removeItem(draftKey)
+    } catch {}
+    codeRef.current = t
+    setCode(t)
+    setEditorKey((k) => k + 1)
+    setResetOpen(false)
+    toast.success("Plantilla restablecida")
+  }, [challenge.template_html, challenge.template_css, draftKey])
 
   const doSubmit = useCallback(async () => {
     setConfirmOpen(false)
@@ -132,11 +178,16 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
 
       const { id } = await res.json()
       setSubmitted(true)
+      try {
+        localStorage.removeItem(draftKey)
+      } catch {}
       window.location.href = `/submission/${id}`
+    } catch {
+      toast.error("No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.")
     } finally {
       setSubmitting(false)
     }
-  }, [challenge.id])
+  }, [challenge.id, draftKey])
 
   const handleSubmit = useCallback(async () => {
     if (ended) return
@@ -165,16 +216,18 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     setConfirmOpen(true)
   }, [ended])
 
+  // Ctrl/Cmd+S only saves the draft (never submits).
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault()
-        if (!submitted && !submitting && !ended) handleSubmit()
+        saveDraft()
+        toast.success("Borrador guardado")
       }
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [handleSubmit, submitted, submitting, ended])
+  }, [saveDraft])
 
   const buttonLabel = ended
     ? "Reto finalizado"
@@ -213,8 +266,19 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
             <CountdownTimer endsAt={challenge.ends_at} />
           )}
           <Button
+            variant="ghost"
             size="sm"
-            className="ml-auto hidden shrink-0 md:inline-flex"
+            className="text-muted-foreground ml-auto shrink-0"
+            onClick={() => setResetOpen(true)}
+            disabled={submitted || ended}
+          >
+            <RotateCcw className="size-3.5" />
+            <span className="hidden sm:inline">Restablecer plantilla</span>
+            <span className="sr-only sm:hidden">Restablecer plantilla</span>
+          </Button>
+          <Button
+            size="sm"
+            className="hidden shrink-0 md:inline-flex"
             onClick={handleSubmit}
             disabled={submitting || submitted || ended}
           >
@@ -280,8 +344,9 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
           style={{ "--split": `${splitPct}%` } as React.CSSProperties}
         >
           <CodeEditor
-            defaultHtml={challenge.template_html ?? ""}
-            defaultCss={challenge.template_css ?? ""}
+            key={editorKey}
+            defaultHtml={code.html}
+            defaultCss={code.css}
             onChange={handleChange}
           />
         </div>
@@ -319,6 +384,21 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
           {buttonLabel}
         </Button>
       </div>
+
+      <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Restablecer la plantilla?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Perderás tu código actual y volverás al punto de partida del reto.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={doReset}>Restablecer</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
