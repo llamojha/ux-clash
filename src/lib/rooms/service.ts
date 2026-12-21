@@ -1,4 +1,4 @@
-import { sanitizeCss, sanitizeHtml } from "@/lib/sanitize"
+import { htmlTooComplex, sanitizeCss, sanitizeHtml } from "@/lib/sanitize"
 import { newCode, newToken, normalizeCode, safeEqualHex, sha256Hex } from "./crypto"
 import { isRoomErrorCode, RoomError } from "./errors"
 import { normalizeNickname } from "./nickname"
@@ -7,7 +7,8 @@ import type { Challenge, Phase, Room, RoomStore, Seat, SubmissionRow } from "./t
 export const MAX_CONTENT = 40_000
 export const LIMITS = {
   create: { limit: 5, window: 60 },
-  join: { limit: 30, window: 60 },
+  // Keyed on room code + IP: a whole class (40 seats) can sit behind one school NAT.
+  join: { limit: 120, window: 60 },
   submit: { limit: 6, window: 60 },
   vote: { limit: 60, window: 60 },
 } as const
@@ -38,6 +39,12 @@ const int = (v: unknown, min: number, max: number, dflt: number, field: string):
   return v
 }
 
+/** Reject pathological markup BEFORE the (quadratic) server-side sanitiser runs. */
+const cleanHtml = (html: string, field: string): string => {
+  if (htmlTooComplex(html)) throw new RoomError("invalid_input", field)
+  return sanitizeHtml(html)
+}
+
 export function parseChallenge(raw: unknown): Challenge {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new RoomError("invalid_input", "challenge")
   const c = raw as Record<string, unknown>
@@ -48,7 +55,7 @@ export function parseChallenge(raw: unknown): Challenge {
     objective: str(c.objective, 1000, "challenge.objective"),
     constraints: str(c.constraints, 1000, "challenge.constraints", false),
     viewport: str(c.viewport, 40, "challenge.viewport"),
-    template_html: sanitizeHtml(str(c.template_html, MAX_CONTENT, "challenge.template_html", false)),
+    template_html: cleanHtml(str(c.template_html, MAX_CONTENT, "challenge.template_html", false), "challenge.template_html"),
     template_css: sanitizeCss(str(c.template_css, MAX_CONTENT, "challenge.template_css", false)),
     ...(slug ? { source_slug: slug } : {}),
   }
@@ -113,7 +120,7 @@ export async function joinRoom(store: RoomStore, room: Room, access: Access, ip:
   if (access.role === "seat") return { token: null as string | null } // already seated: idempotent
   if (access.role === "host") throw new RoomError("invalid_input", "role")
   const { nickname, key } = normalizeNickname(body.nickname)
-  await rateLimit(store, "join", ip)
+  await rateLimit(store, "join", `${room.code}:${ip}`)
   const token = newToken()
   mapStoreError(await store.join(room.code, nickname, key, sha256Hex(token)))
   return { token }
@@ -127,7 +134,7 @@ export async function submitDesign(store: RoomStore, room: Room, seat: Seat, bod
   const html = str(body.html, MAX_CONTENT, "html", false)
   const css = str(body.css, MAX_CONTENT, "css", false)
   await rateLimit(store, "submit", seat.id)
-  const res = mapStoreError(await store.submit(room.code, seat.id, sanitizeHtml(html), sanitizeCss(css)))
+  const res = mapStoreError(await store.submit(room.code, seat.id, cleanHtml(html, "html"), sanitizeCss(css)))
   return { updated_at: res.updated_at }
 }
 
@@ -170,7 +177,8 @@ async function buildSubmissions(
   for (const v of votes) counts.set(v.submission_id, (counts.get(v.submission_id) ?? 0) + 1)
   const mineVoted = new Set(votes.filter((v) => seat && v.seat_id === seat.id).map((v) => v.submission_id))
   const nick = new Map(seats.map((s) => [s.id, s.nickname]))
-  const showVotes = role === "host" || room.phase === "closed"
+  // Host sees live counts from voting on; before that the field is null (no counts exist yet, not 0).
+  const showVotes = (role === "host" && needVotes) || room.phase === "closed"
   const ranked = [...raw].sort(
     (a, b) =>
       (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0) || Date.parse(a.created_at) - Date.parse(b.created_at),

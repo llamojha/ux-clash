@@ -157,7 +157,9 @@ export class MemoryStore implements RoomStore {
   async hit(bucket: string, key: string, limit: number, windowSeconds: number) {
     const t = this.now()
     this.hits = this.hits.filter((h) => !(h.bucket === bucket && h.key === key && h.at < t - windowSeconds * 1000))
+    // Mirrors the SQL function: over the limit -> refuse WITHOUT recording the hit.
+    if (this.hits.filter((h) => h.bucket === bucket && h.key === key).length >= limit) return false
     this.hits.push({ bucket, key, at: t })
-    return this.hits.filter((h) => h.bucket === bucket && h.key === key).length <= limit
+    return true
   }
 }

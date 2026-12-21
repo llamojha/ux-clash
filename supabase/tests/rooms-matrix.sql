@@ -68,6 +68,8 @@ select mx.assert((select count(*) from public.uxclash_rooms) = 1, 'service_role 
 select mx.assert((public.uxclash_room_hit('t','k',2,60)), 'hit 1 ok');
 select mx.assert((public.uxclash_room_hit('t','k',2,60)), 'hit 2 ok');
 select mx.assert(not (public.uxclash_room_hit('t','k',2,60)), 'hit 3 over limit');
+select mx.assert(not (public.uxclash_room_hit('t','k',2,60)), 'hit 4 over limit');
+select mx.assert((select count(*) from public.uxclash_room_hits where bucket = 't' and key_hash = 'k') = 2, 'rejected hits are not recorded');
 select mx.assert((public.uxclash_room_hit('t','other',2,60)), 'other key independent');
 select mx.assert((public.uxclash_room_hit('t2','k',2,60)), 'other bucket independent');
 reset role;

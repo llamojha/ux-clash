@@ -113,10 +113,10 @@ describe("rooms API: create, join, view (memory store)", () => {
     expect((await c.call(create as unknown as Handler, "-", "POST", { challenge })).res.status).toBe(201)
   })
 
-  it("join limit is per IP (30/min)", async () => {
+  it("join limit is per room + IP (120/min), see repair.test.ts for the NAT case", async () => {
     const t = new Browser(ip()); const code = await newRoom(t)
     const nat = "8.8.8.8"; let last = 0
-    for (let i = 0; i < 31; i++) last = (await new Browser(nat).call(join as unknown as Handler, code, "POST", { nickname: `n${i}` })).res.status
-    expect(last).toBe(429)
+    for (let i = 0; i < 121; i++) last = (await new Browser(nat).call(join as unknown as Handler, code, "POST", { nickname: `n${i}` })).res.status
+    expect(last).toBe(429) // 41st+ join gets room_full (409) first only if the limit is not reached; 429 wins at 121
   })
 })

@@ -195,7 +195,8 @@ begin
   return jsonb_build_object('ok', true, 'voted', removed = 0, 'votes', v);
 end $$;
 
--- Rate limit: records a hit and returns true while within p_limit hits per p_window_seconds.
+-- Rate limit: records a hit and returns true while within p_limit hits per p_window_seconds
+-- (rejected calls are not recorded).
 -- Also drops this key's hits older than the window (housekeeping on the same key only).
 create function public.uxclash_room_hit(p_bucket text, p_key_hash text, p_limit int, p_window_seconds int)
 returns boolean language plpgsql set search_path = public, pg_temp as $$
@@ -204,9 +205,11 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_bucket || ':' || p_key_hash, 0));
   delete from public.uxclash_room_hits
    where bucket = p_bucket and key_hash = p_key_hash and at < now() - make_interval(secs => p_window_seconds);
-  insert into public.uxclash_room_hits (bucket, key_hash) values (p_bucket, p_key_hash);
   select count(*) into n from public.uxclash_room_hits where bucket = p_bucket and key_hash = p_key_hash;
-  return n <= p_limit;
+  -- Over the limit: refuse WITHOUT recording the call, so a flood neither grows the table nor extends the window.
+  if n >= p_limit then return false; end if;
+  insert into public.uxclash_room_hits (bucket, key_hash) values (p_bucket, p_key_hash);
+  return true;
 end $$;
 
 revoke all on function public.uxclash_room_reconcile(text) from public, anon, authenticated;
