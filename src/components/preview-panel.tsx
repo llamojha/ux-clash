@@ -2,28 +2,13 @@
 
 import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import { Monitor, Smartphone } from "lucide-react"
-import { sanitizeHtml, sanitizeCss } from "@/lib/sanitize"
+import { buildSrcdoc } from "@/lib/srcdoc"
 
 type Viewport = "mobile" | "desktop"
 
 const VIEWPORT_WIDTH: Record<Viewport, number> = {
   mobile: 375,
   desktop: 1280,
-}
-
-function buildSrcdoc(html: string, css: string) {
-  const safe = sanitizeHtml(html)
-  const safeCss = sanitizeCss(css)
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="https://unpkg.com/@tailwindcss/browser@4"><\/script>
-<style>${safeCss}</style>
-</head>
-<body style="background:#fff">${safe}</body>
-</html>`
 }
 
 export function PreviewPanel({
@@ -98,6 +83,7 @@ export function PreviewPanel({
           <iframe
             srcDoc={debouncedDoc}
             sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
             className="block border-0 bg-white"
             style={{
               width: logicalW,
