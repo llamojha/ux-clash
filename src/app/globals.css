@@ -105,25 +105,32 @@
   --secondary-foreground: oklch(0.20 0.005 260);
   --muted: oklch(0.96 0 0);
   --muted-foreground: oklch(0.50 0 0);
-  --accent: oklch(0.55 0.18 145);
+  --accent: oklch(0.48 0.16 145);
   --accent-foreground: oklch(0.99 0 0);
   --destructive: oklch(0.55 0.22 25);
   --border: oklch(0 0 0 / 14%);
   --input: oklch(0.55 0 0);
-  --ring: oklch(0.55 0.18 145);
-  --chart-1: oklch(0.55 0.18 145);
+  --ring: oklch(0.48 0.16 145);
+  --chart-1: oklch(0.48 0.16 145);
   --chart-2: oklch(0.50 0.18 200);
   --chart-3: oklch(0.45 0.18 280);
   --chart-4: oklch(0.60 0.15 60);
   --chart-5: oklch(0.40 0.18 330);
   --sidebar: oklch(0.98 0 0);
   --sidebar-foreground: oklch(0.13 0.005 260);
-  --sidebar-primary: oklch(0.55 0.18 145);
+  --sidebar-primary: oklch(0.48 0.16 145);
   --sidebar-primary-foreground: oklch(0.99 0 0);
   --sidebar-accent: oklch(0.96 0 0);
   --sidebar-accent-foreground: oklch(0.13 0.005 260);
   --sidebar-border: oklch(0 0 0 / 14%);
-  --sidebar-ring: oklch(0.55 0.18 145);
+  --sidebar-ring: oklch(0.48 0.16 145);
+}
+
+html.dark {
+  color-scheme: dark;
+}
+html.light {
+  color-scheme: light;
 }
 
 @layer base {
