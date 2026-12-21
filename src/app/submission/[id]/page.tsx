@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
 import type { Metadata } from "next"
 import { PageShell } from "@/components/page-shell"
 import { LikeButton } from "@/components/like-button"
@@ -160,16 +161,18 @@ export default async function SubmissionPage({
             {challenge && (
               <Link
                 href={`/challenge/${challenge.slug}`}
-                className="hover:text-accent block transition-colors"
+                className="hover:text-accent inline-flex items-center gap-1 transition-colors"
               >
-                ← Volver al reto
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                Volver al reto
               </Link>
             )}
             <Link
               href="/"
-              className="hover:text-accent block transition-colors"
+              className="hover:text-accent inline-flex items-center gap-1 transition-colors"
             >
-              ← Inicio
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Inicio
             </Link>
           </nav>
         </div>
