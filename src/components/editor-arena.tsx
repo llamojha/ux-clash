@@ -19,16 +19,26 @@ import { PreviewPanel } from "@/components/preview-panel"
 import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
 import { CountdownTimer, isChallengeEnded } from "@/components/countdown-timer"
+import { roomsApi } from "@/components/rooms/rooms-api"
+import { RoomTimeAnnouncer } from "@/components/rooms/room-time-announcer"
+import { ERROR_COPY, errorKind } from "@/components/rooms/types"
 import type { Database } from "@/lib/database.types"
 
 type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
 
-export function EditorArena({ challenge }: { challenge: Challenge }) {
+/** Class mode: submit goes to the room (no login), drafts are keyed by room code. */
+export interface EditorRoom {
+  code: string
+  /** The player's already-submitted design, used when there is no local draft. */
+  initial: { html: string; css: string } | null
+}
+
+export function EditorArena({ challenge, room }: { challenge: Challenge; room?: EditorRoom }) {
   const [code, setCode] = useState({
-    html: challenge.template_html ?? "",
-    css: challenge.template_css ?? "",
+    html: room?.initial?.html ?? challenge.template_html ?? "",
+    css: room?.initial?.css ?? challenge.template_css ?? "",
   })
-  const draftKey = `uxclash:draft:${challenge.slug}`
+  const draftKey = room ? `uxclash:room:${room.code}` : `uxclash:draft:${challenge.slug}`
   const [editorKey, setEditorKey] = useState(0)
   const [resetOpen, setResetOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -39,7 +49,16 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
   const [mobileTab, setMobileTab] = useState<"code" | "preview">("code")
   const dragging = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const ended = isChallengeEnded(challenge.ends_at)
+  // In a room the deadline must flip the UI by itself, not only on the next poll.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!room) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [room])
+  const ended = room
+    ? challenge.ends_at != null && Date.parse(challenge.ends_at) <= now
+    : isChallengeEnded(challenge.ends_at)
   const codeRef = useRef(code)
 
   const [isDragging, setIsDragging] = useState(false)
@@ -96,6 +115,7 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
       if (!raw) return
       const d = JSON.parse(raw)
       if (typeof d?.html !== "string" || typeof d?.css !== "string") return
+      // A draft equal to what is already submitted changes nothing.
       codeRef.current = d
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCode(d)
@@ -118,10 +138,11 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     (c: { html: string; css: string }) => {
       setCode(c)
       codeRef.current = c
+      if (room) setSubmitted(false)
       if (saveTimer.current) clearTimeout(saveTimer.current)
       saveTimer.current = setTimeout(saveDraft, 500)
     },
-    [saveDraft],
+    [saveDraft, room],
   )
 
   const doReset = useCallback(() => {
@@ -143,6 +164,12 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
 
     setSubmitting(true)
     try {
+      if (room) {
+        await roomsApi.submit(room.code, { html, css })
+        setSubmitted(true)
+        toast.success("Diseño enviado. Puedes mejorarlo y reenviarlo hasta que acabe el tiempo.")
+        return
+      }
       const res = await fetch("/api/submissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -182,12 +209,12 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
         localStorage.removeItem(draftKey)
       } catch {}
       window.location.href = `/submission/${id}`
-    } catch {
-      toast.error("No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.")
+    } catch (e) {
+      toast.error(room ? ERROR_COPY[errorKind(e)] : "No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.")
     } finally {
       setSubmitting(false)
     }
-  }, [challenge.id, draftKey])
+  }, [challenge.id, draftKey, room])
 
   const handleSubmit = useCallback(async () => {
     if (ended) return
@@ -195,7 +222,7 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     const supabase = createClient()
     const {
       data: { user },
-    } = await supabase.auth.getUser()
+    } = room ? { data: { user: true } } : await supabase.auth.getUser()
 
     if (!user) {
       supabase.auth.signInWithOAuth({
@@ -214,7 +241,7 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     }
 
     setConfirmOpen(true)
-  }, [ended])
+  }, [ended, room])
 
   // Ctrl/Cmd+S only saves the draft (never submits).
   useEffect(() => {
@@ -230,12 +257,12 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
   }, [saveDraft])
 
   const buttonLabel = ended
-    ? "Reto finalizado"
+    ? room ? "Tiempo agotado" : "Reto finalizado"
     : submitted
       ? "Enviado"
       : submitting
         ? "Enviando…"
-        : "Enviar"
+        : room ? "Enviar mi diseño" : "Enviar"
 
   const Chevron = briefOpen ? ChevronUp : ChevronDown
 
@@ -260,17 +287,18 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
             {challenge.viewport === "mobile" ? "Móvil" : challenge.viewport === "desktop" ? "Escritorio" : "Ambos"}
           </Badge>
           <Badge variant="secondary" className="shrink-0 text-xs">
-            {challenge.type === "daily" ? "Diario" : "Semanal"}
+            {room ? "Clase" : challenge.type === "daily" ? "Diario" : "Semanal"}
           </Badge>
           {challenge.ends_at && (
             <CountdownTimer endsAt={challenge.ends_at} />
           )}
+          {room && challenge.ends_at && <RoomTimeAnnouncer endsAt={challenge.ends_at} />}
           <Button
             variant="ghost"
             size="sm"
             className="text-muted-foreground ml-auto shrink-0"
             onClick={() => setResetOpen(true)}
-            disabled={submitted || ended}
+            disabled={(submitted && !room) || ended}
           >
             <RotateCcw className="size-3.5" />
             <span className="hidden sm:inline">Restablecer plantilla</span>
@@ -405,8 +433,9 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Enviar tu solución?</AlertDialogTitle>
             <AlertDialogDescription>
-              Una vez enviada, no podrás editarla. Asegúrate de que estás
-              conforme con tu diseño antes de continuar.
+              {room
+                ? "Podrás volver a enviar una versión mejor hasta que se acabe el tiempo."
+                : "Una vez enviada, no podrás editarla. Asegúrate de que estás conforme con tu diseño antes de continuar."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

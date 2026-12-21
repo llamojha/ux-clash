@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/page-shell"
 import { HostPanel } from "./host-panel"
 import { JoinForm } from "./join-form"
+import { RoomEditor } from "./room-editor"
 import { useRoom } from "./use-room"
 import { ERROR_COPY, type RoomPhase } from "./types"
 
@@ -65,6 +66,16 @@ export function RoomClient({ code }: { code: string }) {
         {ERROR_COPY[error]}
       </p>
     ) : null
+
+  if (room.role === "seat" && room.phase === "open") {
+    return (
+      <>
+        <div aria-live="polite" role="status" className="sr-only">{live}</div>
+        {banner && <div className="px-4 pt-2">{banner}</div>}
+        <RoomEditor room={room} skewMs={skewMs} />
+      </>
+    )
+  }
 
   let body: React.ReactNode
   if (room.role === "host") {
