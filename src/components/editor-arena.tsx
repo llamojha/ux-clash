@@ -33,6 +33,7 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
   const [briefOpen, setBriefOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [splitPct, setSplitPct] = useState(50)
+  const [mobileTab, setMobileTab] = useState<"code" | "preview">("code")
   const dragging = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const ended = isChallengeEnded(challenge.ends_at)
@@ -187,23 +188,10 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
 
   return (
     <>
-      {/* Mobile notice */}
-      <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center md:hidden">
-        <p className="text-muted-foreground text-sm">
-          El editor está optimizado para escritorio. Abre esta página en una pantalla más grande.
-        </p>
-        <a
-          href={`/challenge/${challenge.slug}`}
-          className="text-accent mt-4 text-sm hover:underline"
-        >
-          ← Volver al reto
-        </a>
-      </div>
-
-      <div className="hidden h-[calc(100vh-3.5rem)] flex-col md:flex">
+      <div className="flex h-[calc(100dvh-3.5rem)] flex-col">
       {/* Brief bar */}
       <div className="border-border/50 border-b">
-        <div className="flex items-center gap-3 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
           <button
             onClick={() => setBriefOpen(!briefOpen)}
             className="text-muted-foreground hover:text-accent flex shrink-0 items-center gap-1.5 transition-colors"
@@ -226,7 +214,7 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
           )}
           <Button
             size="sm"
-            className="ml-auto shrink-0"
+            className="ml-auto hidden shrink-0 md:inline-flex"
             onClick={handleSubmit}
             disabled={submitting || submitted || ended}
           >
@@ -236,7 +224,7 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
 
         {/* Expanded brief */}
         {briefOpen && (
-          <div className="border-border/50 bg-muted/30 grid gap-4 border-t px-4 py-3 sm:grid-cols-3">
+          <div className="border-border/50 bg-muted/30 grid max-h-[40dvh] gap-4 overflow-auto border-t px-4 py-3 sm:grid-cols-3">
             <div>
               <h2 className="text-muted-foreground mb-1 text-xs font-semibold uppercase tracking-wide">
                 Escenario
@@ -263,9 +251,34 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
         )}
       </div>
 
+      {/* Mobile: one pane at a time */}
+      <div className="border-border/50 border-b px-3 py-2 md:hidden">
+        <div role="tablist" aria-label="Panel" className="bg-muted grid grid-cols-2 gap-1 rounded-md p-1">
+          {(["code", "preview"] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={mobileTab === t}
+              onClick={() => setMobileTab(t)}
+              className={`focus-visible:ring-ring rounded px-3 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 ${
+                mobileTab === t ? "bg-accent text-accent-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {t === "code" ? "Código" : "Vista previa"}
+            </button>
+          ))}
+        </div>
+        <p className="text-muted-foreground mt-1.5 text-center text-xs">
+          Funciona en móvil, pero se edita mejor en escritorio.
+        </p>
+      </div>
+
       {/* Editor + Preview */}
       <div ref={containerRef} className={`flex min-h-0 flex-1${isDragging ? " [&>*]:pointer-events-none" : ""}`}>
-        <div className="min-w-0 overflow-hidden" style={{ width: `${splitPct}%` }}>
+        <div
+          className={`${mobileTab === "code" ? "block" : "hidden"} w-full min-w-0 overflow-hidden md:block md:w-[var(--split)]`}
+          style={{ "--split": `${splitPct}%` } as React.CSSProperties}
+        >
           <CodeEditor
             defaultHtml={challenge.template_html ?? ""}
             defaultCss={challenge.template_css ?? ""}
@@ -286,13 +299,25 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
         >
           <div className="bg-muted-foreground/40 group-hover:bg-accent-foreground/60 absolute top-1/2 left-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full" />
         </div>
-        <div className="min-w-0 flex-1">
+        <div className={`${mobileTab === "preview" ? "block" : "hidden"} w-full min-w-0 flex-1 md:block`}>
           <PreviewPanel
             html={code.html}
             css={code.css}
             defaultViewport={challenge.viewport}
           />
         </div>
+      </div>
+
+      {/* Mobile sticky submit */}
+      <div className="border-border/50 bg-background flex items-center gap-3 border-t px-4 py-2 md:hidden">
+        {challenge.ends_at && <CountdownTimer endsAt={challenge.ends_at} />}
+        <Button
+          className="ml-auto"
+          onClick={handleSubmit}
+          disabled={submitting || submitted || ended}
+        >
+          {buttonLabel}
+        </Button>
       </div>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

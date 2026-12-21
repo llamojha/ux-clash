@@ -72,7 +72,7 @@ export function CodeEditor({
           onChange={handleChange}
           options={{
             minimap: { enabled: false },
-            fontSize: 14,
+            fontSize: typeof window !== "undefined" && window.innerWidth < 768 ? 13 : 14,
             wordWrap: "on",
             scrollBeyondLastLine: false,
             padding: { top: 12 },
