@@ -48,6 +48,17 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
     document.body.style.userSelect = "none"
   }, [])
 
+  const onDividerKey = useCallback((e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 10 : 2
+    const clamp = (n: number) => Math.min(80, Math.max(20, n))
+    if (e.key === "ArrowLeft") setSplitPct((p) => clamp(p - step))
+    else if (e.key === "ArrowRight") setSplitPct((p) => clamp(p + step))
+    else if (e.key === "Home") setSplitPct(20)
+    else if (e.key === "End") setSplitPct(80)
+    else return
+    e.preventDefault()
+  }, [])
+
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current || !containerRef.current) return
@@ -262,8 +273,16 @@ export function EditorArena({ challenge }: { challenge: Challenge }) {
           />
         </div>
         <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar editor y vista previa"
+          aria-valuemin={20}
+          aria-valuemax={80}
+          aria-valuenow={Math.round(splitPct)}
+          tabIndex={0}
           onMouseDown={onDividerDown}
-          className="border-border/50 hover:bg-accent/50 group relative w-1.5 shrink-0 cursor-col-resize border-x transition-colors"
+          onKeyDown={onDividerKey}
+          className="border-border/50 hover:bg-accent/50 focus-visible:ring-ring group relative w-1.5 shrink-0 cursor-col-resize border-x outline-none transition-colors focus-visible:ring-2"
         >
           <div className="bg-muted-foreground/40 group-hover:bg-accent-foreground/60 absolute top-1/2 left-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full" />
         </div>
