@@ -7,6 +7,7 @@ import { PageShell } from "@/components/page-shell"
 import { HostPanel } from "./host-panel"
 import { JoinForm } from "./join-form"
 import { RoomEditor } from "./room-editor"
+import { RoomGallery } from "./room-gallery"
 import { useRoom } from "./use-room"
 import { ERROR_COPY, type RoomPhase } from "./types"
 
@@ -82,7 +83,11 @@ export function RoomClient({ code }: { code: string }) {
     body = (
       <>
         <h1 className="mb-6 text-2xl font-bold tracking-tight">{room.challenge.title}</h1>
-        <HostPanel room={room} skewMs={skewMs} refresh={refresh} />
+        <HostPanel room={room} skewMs={skewMs} refresh={refresh}>
+          {(room.phase === "voting" || room.phase === "closed" || (room.phase === "open" && room.submissions.length > 0)) && (
+            <RoomGallery room={room} skewMs={skewMs} refresh={refresh} />
+          )}
+        </HostPanel>
       </>
     )
   } else if (room.role === "none") {
@@ -103,14 +108,14 @@ export function RoomClient({ code }: { code: string }) {
       </div>
     )
   } else {
-    // open / voting / closed for players: filled in by the editor and voting tasks.
-    body = <p className="text-muted-foreground py-10 text-center text-sm">{ANNOUNCE[room.phase]}</p>
+    // seat in voting / closed ("open" returned earlier with the editor)
+    body = <RoomGallery room={room} skewMs={skewMs} refresh={refresh} />
   }
 
   return (
     <>
       <div aria-live="polite" role="status" className="sr-only">{live}</div>
-      <PageShell className="max-w-3xl">
+      <PageShell className={room.role === "seat" && room.phase !== "lobby" ? "max-w-6xl" : "max-w-3xl"}>
         {banner}
         {body}
       </PageShell>

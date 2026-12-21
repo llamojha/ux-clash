@@ -1,0 +1,147 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { RefreshCw, ThumbsUp } from "lucide-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { RankBadge, isPodium } from "@/components/rank-badge"
+import { SubmissionPreview } from "@/components/submission-preview"
+import { CountdownTimer } from "@/components/countdown-timer"
+import { cn } from "@/lib/utils"
+import { roomsApi } from "./rooms-api"
+import { useGallery } from "./use-gallery"
+import { ERROR_COPY, errorKind, type RoomSubmission, type RoomSubmissionMeta, type RoomView } from "./types"
+
+type Merged = RoomSubmission & { votes: number | null }
+
+function viewportOf(v: string) {
+  if (v === "mobile" || v === "desktop") return v
+  const w = Number(v.split("x")[0])
+  return w > 0 && w < 600 ? "mobile" : "desktop"
+}
+
+function Card({ s, viewport, rank, vote }: { s: Merged; viewport: string; rank?: number; vote?: { busy: boolean; onVote: () => void; open: boolean } }) {
+  return (
+    <li className={cn("border-border overflow-hidden rounded-lg border", rank && isPodium(rank) && "border-accent/40")}>
+      <SubmissionPreview html={s.html} css={s.css} viewport={viewport} />
+      <div className="flex items-center justify-between gap-2 p-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {rank ? <RankBadge rank={rank} /> : null}
+          <span className="truncate text-sm font-medium">{s.nickname}</span>
+          {s.mine && <span className="bg-muted rounded px-1.5 py-0.5 text-xs">Tu diseño</span>}
+        </div>
+        {s.votes != null && (
+          <span className="text-muted-foreground shrink-0 text-xs">{s.votes} {s.votes === 1 ? "voto" : "votos"}</span>
+        )}
+        {vote && !s.mine && (
+          <Button
+            size="sm"
+            variant={s.voted ? "default" : "outline"}
+            aria-pressed={s.voted}
+            disabled={vote.busy || !vote.open}
+            onClick={vote.onVote}
+            aria-label={`${s.voted ? "Quitar voto a" : "Votar a"} ${s.nickname}`}
+          >
+            <ThumbsUp /> {s.voted ? "Tu voto" : "Votar"}
+          </Button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** Gallery for voting (seats), live results (host) and the final ranking (closed). */
+export function RoomGallery({
+  room, skewMs, refresh,
+}: { room: RoomView; skewMs: number; refresh: () => Promise<void> }) {
+  const isSeat = room.role === "seat"
+  const { items, error, reload } = useGallery(room, room.phase !== "lobby" && (room.role === "host" || room.phase === "voting" || room.phase === "closed"))
+  const [override, setOverride] = useState<Record<string, boolean>>({})
+  const [busy, setBusy] = useState<string | null>(null)
+  const [live, setLive] = useState("")
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (room.phase !== "voting") return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [room.phase])
+  const votingOpen = room.phase === "voting" && !(room.voting_until && Date.parse(room.voting_until) - skewMs <= now)
+
+  const meta = new Map<string, RoomSubmissionMeta>(room.submissions.map((m) => [m.id, m]))
+  const merged: Merged[] = (items ?? []).map((g) => {
+    const m = meta.get(g.id)
+    return { ...g, ...(m ?? {}), voted: override[g.id] ?? m?.voted ?? g.voted, votes: m ? m.votes : g.votes }
+  })
+  const closed = room.phase === "closed"
+  const list = closed ? [...merged].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9)) : merged
+  const vp = viewportOf(room.challenge.viewport)
+
+  async function onVote(s: Merged) {
+    if (busy) return
+    setBusy(s.id)
+    setOverride((o) => ({ ...o, [s.id]: !s.voted }))
+    try {
+      const r = await roomsApi.vote(room.code, s.id)
+      setOverride((o) => ({ ...o, [s.id]: r.voted }))
+      setLive(r.voted ? `Voto registrado para ${s.nickname}` : `Voto retirado a ${s.nickname}`)
+      await refresh()
+    } catch (e) {
+      toast.error(ERROR_COPY[errorKind(e)])
+    } finally {
+      setOverride((o) => {
+        const { [s.id]: _drop, ...rest } = o
+        void _drop
+        return rest
+      })
+      setBusy(null)
+    }
+  }
+
+  const heading = closed ? "Clasificación de la clase" : isSeat ? "Vota los diseños" : "Diseños recibidos"
+  const top = closed ? list.filter((s) => s.rank != null && s.rank <= 3) : []
+  const order = [1, 0, 2] // podium: 2nd, 1st, 3rd
+
+  return (
+    <section aria-labelledby="gal-h" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="gal-h" className="text-lg font-bold tracking-tight">{heading}</h2>
+        {room.phase === "voting" && room.voting_until && (
+          <CountdownTimer key={room.voting_until} endsAt={new Date(Date.parse(room.voting_until) - skewMs).toISOString()} />
+        )}
+        {!closed && !votingOpen && room.phase === "voting" && <span className="text-destructive text-sm">Votación terminada</span>}
+        {room.role === "host" && !closed && (
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={reload}><RefreshCw /> Actualizar</Button>
+        )}
+      </div>
+      {isSeat && room.phase === "voting" && (
+        <p className="text-muted-foreground text-sm">Vota los diseños que más te gusten. No puedes votar el tuyo. Los resultados se verán al cerrar la clase.</p>
+      )}
+      <div role="status" aria-live="polite" className="sr-only">{live}</div>
+      {error && <p role="alert" className="text-destructive text-sm">{ERROR_COPY[error]}</p>}
+      {items === null && !error && <p role="status" className="text-muted-foreground text-sm">Cargando diseños…</p>}
+      {items !== null && list.length === 0 && (
+        <p className="text-muted-foreground text-sm">{closed ? "Nadie envió un diseño." : "Todavía no hay diseños enviados."}</p>
+      )}
+
+      {top.length > 0 && (
+        <ol aria-label="Podio" className="grid items-end gap-4 md:grid-cols-3">
+          {(top.length === 3 ? order : top.map((_, i) => i)).map((i) => top[i]).filter(Boolean).map((s) => (
+            <Card key={s.id} s={s} viewport={vp} rank={s.rank ?? undefined} />
+          ))}
+        </ol>
+      )}
+
+      <ul aria-label={heading} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {(closed ? list.filter((s) => !top.includes(s)) : list).map((s) => (
+          <Card
+            key={s.id}
+            s={s}
+            viewport={vp}
+            rank={closed ? s.rank ?? undefined : undefined}
+            vote={isSeat && room.phase === "voting" ? { busy: busy === s.id, onVote: () => onVote(s), open: votingOpen } : undefined}
+          />
+        ))}
+      </ul>
+    </section>
+  )
+}
