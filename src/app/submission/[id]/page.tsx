@@ -102,6 +102,7 @@ export default async function SubmissionPage({
           <iframe
             srcDoc={buildSrcdoc(submission.html, submission.css)}
             sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
             className={`min-h-[60vh] ${iframeClass}`}
             title="Vista previa de la submission"
           />
