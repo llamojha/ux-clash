@@ -106,7 +106,7 @@ export function RoomGallery({
     <section aria-labelledby="gal-h" className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="gal-h" className="text-lg font-bold tracking-tight">{heading}</h2>
-        {room.phase === "voting" && room.voting_until && (
+        {isSeat && room.phase === "voting" && room.voting_until && (
           <CountdownTimer key={room.voting_until} endsAt={new Date(Date.parse(room.voting_until) - skewMs).toISOString()} />
         )}
         {!closed && !votingOpen && room.phase === "voting" && <span className="text-destructive text-sm">Votación terminada</span>}
