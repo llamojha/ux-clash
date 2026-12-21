@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
+import { ArrowRight } from "lucide-react"
 import { PageShell } from "@/components/page-shell"
 import { Heart } from "lucide-react"
 import { LikeButton } from "@/components/like-button"
@@ -95,8 +96,9 @@ export default async function ProfilePage() {
             <p className="text-muted-foreground text-sm">
               Aún no tienes entries. ¡Participa en un reto!
             </p>
-            <Link href="/challenges" className="text-accent mt-2 inline-block text-sm hover:underline">
-              Ver retos →
+            <Link href="/challenges" className="text-accent mt-2 inline-flex items-center gap-1 text-sm hover:underline">
+              Ver retos
+              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
         )}
