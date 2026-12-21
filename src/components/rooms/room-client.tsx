@@ -18,14 +18,22 @@ const ANNOUNCE: Record<RoomPhase, string> = {
   closed: "La clase ha terminado",
 }
 
-function Centered({ title, text, action }: { title: string; text?: string; action?: boolean }) {
+function Note({ title, text, action }: { title: string; text?: string; action?: boolean }) {
   return (
-    <PageShell className="max-w-md py-16 text-center">
+    <div className="mx-auto max-w-md py-16 text-center">
       <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       {text && <p className="text-muted-foreground mt-2 text-sm">{text}</p>}
       {action && (
         <Button className="mt-6" render={<Link href="/" />} nativeButton={false}>Volver al inicio</Button>
       )}
+    </div>
+  )
+}
+
+function Centered(props: { title: string; text?: string; action?: boolean }) {
+  return (
+    <PageShell className="max-w-md">
+      <Note {...props} />
     </PageShell>
   )
 }
@@ -93,7 +101,11 @@ export function RoomClient({ code }: { code: string }) {
   } else if (room.role === "none") {
     body =
       room.phase === "closed" ? (
-        <Centered title="La clase ya está cerrada" text="El profesor ha terminado esta clase." />
+        <Note title="La clase ya está cerrada" text="El profesor ha terminado esta clase." />
+      ) : room.phase === "voting" ? (
+        <Note title="La votación ya ha empezado" text="Ya no se puede entrar a esta clase." />
+      ) : room.locked ? (
+        <Note title={ERROR_COPY.locked} text="Pídele al profesor que la vuelva a abrir." />
       ) : (
         <JoinForm code={room.code} onJoined={refresh} />
       )

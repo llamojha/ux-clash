@@ -20,7 +20,7 @@ function viewportOf(v: string) {
   return w > 0 && w < 600 ? "mobile" : "desktop"
 }
 
-function Card({ s, viewport, rank, vote, className }: { s: Merged; viewport: string; rank?: number; className?: string; vote?: { busy: boolean; onVote: () => void; open: boolean } }) {
+function Card({ s, viewport, rank, vote, className, showVotes }: { s: Merged; viewport: string; rank?: number; className?: string; showVotes?: boolean; vote?: { busy: boolean; onVote: () => void; open: boolean } }) {
   return (
     <li className={cn("border-border overflow-hidden rounded-lg border", rank && isPodium(rank) && "border-accent/40", className)}>
       <SubmissionPreview html={s.html} css={s.css} viewport={viewport} />
@@ -30,7 +30,7 @@ function Card({ s, viewport, rank, vote, className }: { s: Merged; viewport: str
           <span className="truncate text-sm font-medium">{s.nickname}</span>
           {s.mine && <span className="bg-muted rounded px-1.5 py-0.5 text-xs">Tu diseño</span>}
         </div>
-        {s.votes != null && (
+        {showVotes && s.votes != null && (
           <span className="text-muted-foreground shrink-0 text-xs">{s.votes} {s.votes === 1 ? "voto" : "votos"}</span>
         )}
         {vote && !s.mine && (
@@ -127,7 +127,7 @@ export function RoomGallery({
       {top.length > 0 && (
         <ol aria-label="Podio" className="grid items-end gap-4 md:grid-cols-3">
           {top.map((s, i) => (
-            <Card key={s.id} s={s} viewport={vp} rank={s.rank ?? undefined} className={top.length === 3 ? podiumOrder[i] : undefined} />
+            <Card key={s.id} s={s} viewport={vp} showVotes rank={s.rank ?? undefined} className={top.length === 3 ? podiumOrder[i] : undefined} />
           ))}
         </ol>
       )}
@@ -138,6 +138,7 @@ export function RoomGallery({
             key={s.id}
             s={s}
             viewport={vp}
+            showVotes={room.phase !== "open"}
             rank={closed ? s.rank ?? undefined : undefined}
             vote={isSeat && room.phase === "voting" ? { busy: busy === s.id, onVote: () => onVote(s), open: votingOpen } : undefined}
           />
