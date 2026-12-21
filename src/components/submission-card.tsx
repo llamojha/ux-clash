@@ -1,6 +1,8 @@
 import Link from "next/link"
 import { SubmissionPreview } from "@/components/submission-preview"
 import { LikeButton } from "@/components/like-button"
+import { RankBadge, isPodium } from "@/components/rank-badge"
+import { cn } from "@/lib/utils"
 import type { Database } from "@/lib/database.types"
 
 type Submission = Database["public"]["Tables"]["uxclash_submissions"]["Row"]
@@ -17,12 +19,12 @@ export function SubmissionCard({
   viewport?: string
 }) {
   return (
-    <div className="border-border relative overflow-hidden rounded-lg border transition-all hover:border-accent/50 hover:shadow-[0_0_16px_rgba(74,222,128,0.15)] hover:-translate-y-0.5">
+    <div className={cn("border-border relative overflow-hidden rounded-lg border transition-all hover:border-accent/50 hover:shadow-[0_0_16px_rgba(74,222,128,0.15)] hover:-translate-y-0.5", isPodium(rank) && "border-accent/40")}>
       <Link href={`/submission/${submission.id}`} className="absolute inset-0 z-0" aria-label={`Ver entry de ${submission.username ?? "Anónimo"}`} />
       <SubmissionPreview html={submission.html} css={submission.css} viewport={viewport} />
       <div className="flex items-center justify-between p-3">
         <div className="flex items-center gap-2">
-          <span className="text-muted-foreground font-mono text-sm font-bold">#{rank}</span>
+          <RankBadge rank={rank} />
           {submission.avatar_url && (
             <img src={submission.avatar_url} alt="" className="size-5 rounded-full" />
           )}
