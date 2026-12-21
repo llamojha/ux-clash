@@ -20,9 +20,9 @@ function viewportOf(v: string) {
   return w > 0 && w < 600 ? "mobile" : "desktop"
 }
 
-function Card({ s, viewport, rank, vote }: { s: Merged; viewport: string; rank?: number; vote?: { busy: boolean; onVote: () => void; open: boolean } }) {
+function Card({ s, viewport, rank, vote, className }: { s: Merged; viewport: string; rank?: number; className?: string; vote?: { busy: boolean; onVote: () => void; open: boolean } }) {
   return (
-    <li className={cn("border-border overflow-hidden rounded-lg border", rank && isPodium(rank) && "border-accent/40")}>
+    <li className={cn("border-border overflow-hidden rounded-lg border", rank && isPodium(rank) && "border-accent/40", className)}>
       <SubmissionPreview html={s.html} css={s.css} viewport={viewport} />
       <div className="flex items-center justify-between gap-2 p-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -99,7 +99,8 @@ export function RoomGallery({
 
   const heading = closed ? "Clasificación de la clase" : isSeat ? "Vota los diseños" : "Diseños recibidos"
   const top = closed ? list.filter((s) => s.rank != null && s.rank <= 3) : []
-  const order = [1, 0, 2] // podium: 2nd, 1st, 3rd
+  // Podium: stacked 1-2-3 on mobile, 2nd | 1st | 3rd side by side from md up.
+  const podiumOrder = ["md:order-2", "md:order-1", "md:order-3"]
 
   return (
     <section aria-labelledby="gal-h" className="space-y-4">
@@ -125,8 +126,8 @@ export function RoomGallery({
 
       {top.length > 0 && (
         <ol aria-label="Podio" className="grid items-end gap-4 md:grid-cols-3">
-          {(top.length === 3 ? order : top.map((_, i) => i)).map((i) => top[i]).filter(Boolean).map((s) => (
-            <Card key={s.id} s={s} viewport={vp} rank={s.rank ?? undefined} />
+          {top.map((s, i) => (
+            <Card key={s.id} s={s} viewport={vp} rank={s.rank ?? undefined} className={top.length === 3 ? podiumOrder[i] : undefined} />
           ))}
         </ol>
       )}

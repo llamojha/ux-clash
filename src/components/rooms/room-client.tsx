@@ -115,7 +115,7 @@ export function RoomClient({ code }: { code: string }) {
   return (
     <>
       <div aria-live="polite" role="status" className="sr-only">{live}</div>
-      <PageShell className={room.role === "seat" && room.phase !== "lobby" ? "max-w-6xl" : "max-w-3xl"}>
+      <PageShell className={room.phase !== "lobby" && room.role !== "none" ? "max-w-6xl" : "max-w-3xl"}>
         {banner}
         {body}
       </PageShell>
