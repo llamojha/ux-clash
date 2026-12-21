@@ -65,7 +65,22 @@ export function CodeEditor({
       </div>
       <div role="tabpanel" aria-label={config.label} className="min-h-0 flex-1">
         <Editor
-          theme="vs-dark"
+          theme="uxclash"
+          beforeMount={(monaco) => {
+            monaco.editor.defineTheme("uxclash", {
+              base: "vs-dark",
+              inherit: true,
+              rules: [],
+              colors: {
+                "editor.background": "#0b0c0e",
+                "editorGutter.background": "#0b0c0e",
+                "editor.lineHighlightBackground": "#14161a",
+                "editorLineNumber.foreground": "#4b5160",
+                "editorCursor.foreground": "#4cc26a",
+                "editor.selectionBackground": "#4cc26a33",
+              },
+            })
+          }}
           path={config.path}
           defaultLanguage={config.language}
           defaultValue={tab === "html" ? defaultHtml : defaultCss}
