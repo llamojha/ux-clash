@@ -3,6 +3,10 @@ import { PageShell } from "@/components/page-shell"
 import { ChallengeCard } from "@/components/challenge-card"
 import { SubmissionCard } from "@/components/submission-card"
 import { createClient } from "@/lib/supabase/server"
+import { RankBadge, isPodium } from "@/components/rank-badge"
+import { EmptyState } from "@/components/empty-state"
+import { Swords, Trophy, Users } from "lucide-react"
+import { cn } from "@/lib/utils"
 import type { Database } from "@/lib/database.types"
 
 type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
@@ -90,7 +94,7 @@ export default async function LeaderboardPage() {
     <PageShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Leaderboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Rankings por reto activo y ranking global acumulado.
           </p>
@@ -99,13 +103,13 @@ export default async function LeaderboardPage() {
         {/* Daily + Weekly columns */}
         <div className="grid gap-8 lg:grid-cols-2">
           <ChallengeLeaderboard
-            label="Daily"
+            label="Reto diario"
             challenge={daily}
             submissions={dailySubs}
             likedIds={likedIds}
           />
           <ChallengeLeaderboard
-            label="Weekly"
+            label="Reto semanal"
             challenge={weekly}
             submissions={weeklySubs}
             likedIds={likedIds}
@@ -120,10 +124,13 @@ export default async function LeaderboardPage() {
               {ranked.map((u, i) => (
                 <div
                   key={i}
-                  className="border-border flex items-center gap-4 rounded-lg border p-3"
+                  className={cn(
+                    "border-border flex items-center gap-4 rounded-lg border p-3",
+                    isPodium(i + 1) && "border-accent/40 bg-accent/5",
+                  )}
                 >
-                  <span className="text-muted-foreground w-6 text-center font-mono text-sm font-bold">
-                    {i + 1}
+                  <span className="flex w-16 justify-center">
+                    <RankBadge rank={i + 1} />
                   </span>
                   {u.avatar_url && (
                     <img src={u.avatar_url} alt="" className="size-7 rounded-full" />
@@ -141,11 +148,12 @@ export default async function LeaderboardPage() {
               ))}
             </div>
           ) : (
-            <div className="border-border rounded-lg border border-dashed p-12 text-center">
-              <p className="text-muted-foreground text-sm">
-                Aún no hay datos en el ranking.
-              </p>
-            </div>
+            <EmptyState
+              icon={Trophy}
+              title="Aún no hay datos en el ranking"
+              href="/challenges"
+              cta="Participa en un reto"
+            />
           )}
         </div>
       </div>
@@ -183,17 +191,22 @@ function ChallengeLeaderboard({
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground text-sm">
-              Aún no hay entries. ¡Sé el primero!
-            </p>
+            <EmptyState
+              icon={Users}
+              title="Aún no hay entries"
+              description="Sé el primero en enviar tu diseño."
+              href={`/challenge/${challenge.slug}`}
+              cta="Abrir el reto"
+            />
           )}
         </>
       ) : (
-        <div className="border-border rounded-lg border border-dashed p-8 text-center">
-          <p className="text-muted-foreground text-sm">
-            No hay reto {label.toLowerCase()} activo.
-          </p>
-        </div>
+        <EmptyState
+          icon={Swords}
+          title={`No hay ${label.toLowerCase()} activo`}
+          href="/challenges"
+          cta="Ver retos"
+        />
       )}
     </div>
   )

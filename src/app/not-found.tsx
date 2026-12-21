@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
 import { PageShell } from "@/components/page-shell"
 
 export default function NotFound() {
@@ -10,9 +11,10 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="text-accent mt-6 inline-block text-sm hover:underline"
+        className="text-accent mt-6 inline-flex items-center gap-1 text-sm hover:underline"
       >
-        ← Volver al inicio
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Volver al inicio
       </Link>
     </PageShell>
   )

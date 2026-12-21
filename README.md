@@ -67,6 +67,7 @@ cp .env.example .env.local
 # Rellenar:
 #   NEXT_PUBLIC_SUPABASE_URL=
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY=
+#   NEXT_PUBLIC_SITE_URL=https://tu-dominio   # sitemap, robots y Open Graph
 
 # Ejecutar
 bun dev
