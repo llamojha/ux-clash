@@ -1,3 +1,5 @@
+import { localizeChallenge } from "@/lib/i18n/challenges"
+import { getLocale, getMessages } from "@/lib/i18n/server"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
@@ -28,13 +30,13 @@ async function getSubmissionWithChallenge(id: string) {
 
   const { data: challenge } = await supabase
     .from("uxclash_challenges")
-    .select("*")
+    .select("id, slug, title, scenario, objective, constraints, viewport, type, template_html, template_css, ends_at")
     .eq("id", (submission as Submission).challenge_id)
     .single()
 
   return {
     submission: submission as Submission,
-    challenge: challenge as Challenge | null,
+    challenge: challenge ? { ...challenge as Challenge, ...localizeChallenge(challenge, await getLocale()) } : null,
   }
 }
 
@@ -43,16 +45,17 @@ export async function generateMetadata({
 }: {
   params: Promise<{ id: string }>
 }): Promise<Metadata> {
+  const t = await getMessages()
   const { id } = await params
   const result = await getSubmissionWithChallenge(id)
   if (!result) return {}
 
   const { submission, challenge } = result
-  const author = submission.username ?? "Anónimo"
+  const author = submission.username ?? t.anonymous
   const title = challenge
-    ? `"${challenge.title}" por ${author}`
-    : `Entry por ${author}`
-  const description = challenge?.scenario?.slice(0, 160) ?? "Una submission en UX Clash"
+    ? `"${challenge.title}" ${t.by} ${author}`
+    : `Entry ${t.by} ${author}`
+  const description = challenge?.scenario?.slice(0, 160) ?? t.fallback
 
   return {
     title,
@@ -67,6 +70,7 @@ export default async function SubmissionPage({
 }: {
   params: Promise<{ id: string }>
 }) {
+  const t = await getMessages()
   const { id } = await params
   const result = await getSubmissionWithChallenge(id)
   if (!result) notFound()
@@ -105,7 +109,7 @@ export default async function SubmissionPage({
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             className={`min-h-[60vh] ${iframeClass}`}
-            title="Vista previa de la submission"
+            title={t.submissionPreview}
           />
         </div>
 
@@ -115,13 +119,13 @@ export default async function SubmissionPage({
           {challenge && (
             <div>
               <p className="text-muted-foreground text-xs uppercase tracking-wide">
-                Reto
+                {t.challenge}
               </p>
               <Link
                 href={`/challenge/${challenge.slug}`}
                 className="text-accent hover:underline font-medium"
               >
-                {challenge.title}
+                {challenge.title}{challenge.original && ` (${t.original})`}
               </Link>
             </div>
           )}
@@ -136,7 +140,7 @@ export default async function SubmissionPage({
               />
             )}
             <span className="font-medium">
-              {submission.username ?? "Anónimo"}
+              {submission.username ?? t.anonymous}
             </span>
           </div>
 
@@ -151,8 +155,8 @@ export default async function SubmissionPage({
               url={`/submission/${submission.id}`}
               title={
                 challenge
-                  ? `"${challenge.title}" por ${submission.username ?? "Anónimo"}`
-                  : "Entry en UX Clash"
+                  ? `${challenge.original ? `(${t.original}) ` : ""}"${challenge.title}" ${t.by} ${submission.username ?? t.anonymous}`
+                  : t.entry
               }
             />
           </div>
@@ -165,7 +169,7 @@ export default async function SubmissionPage({
                 className="hover:text-accent inline-flex items-center gap-1 transition-colors"
               >
                 <ArrowLeft className="size-4" aria-hidden="true" />
-                Volver al reto
+                {t.back}
               </Link>
             )}
             <Link
@@ -173,7 +177,7 @@ export default async function SubmissionPage({
               className="hover:text-accent inline-flex items-center gap-1 transition-colors"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
-              Inicio
+              {t.home}
             </Link>
           </nav>
         </div>

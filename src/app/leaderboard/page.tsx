@@ -1,3 +1,5 @@
+import { entryCount } from "@/lib/i18n/public"
+import { getLocale, getMessages } from "@/lib/i18n/server"
 import Link from "next/link"
 import { PageShell } from "@/components/page-shell"
 import { ChallengeCard } from "@/components/challenge-card"
@@ -14,7 +16,13 @@ type Submission = Database["public"]["Tables"]["uxclash_submissions"]["Row"]
 
 export const dynamic = "force-dynamic"
 
+export async function generateMetadata() {
+  return { title: (await getMessages()).globalRank }
+}
+
 export default async function LeaderboardPage() {
+  const t = await getMessages()
+  const locale = await getLocale()
   const supabase = await createClient()
   const now = new Date().toISOString()
 
@@ -96,20 +104,20 @@ export default async function LeaderboardPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Rankings por reto activo y ranking global acumulado.
+            {t.rankIntro}
           </p>
         </div>
 
         {/* Daily + Weekly columns */}
         <div className="grid gap-8 lg:grid-cols-2">
           <ChallengeLeaderboard
-            label="Reto diario"
+            label={t.dailyChallenge}
             challenge={daily}
             submissions={dailySubs}
             likedIds={likedIds}
           />
           <ChallengeLeaderboard
-            label="Reto semanal"
+            label={t.weeklyChallenge}
             challenge={weekly}
             submissions={weeklySubs}
             likedIds={likedIds}
@@ -118,7 +126,7 @@ export default async function LeaderboardPage() {
 
         {/* Global ranking */}
         <div className="pt-6">
-          <h2 className="mb-4 text-lg font-semibold">Ranking global</h2>
+          <h2 className="mb-4 text-lg font-semibold">{t.globalRank}</h2>
           {ranked.length > 0 ? (
             <div className="space-y-2">
               {ranked.map((u, i) => (
@@ -136,10 +144,10 @@ export default async function LeaderboardPage() {
                     <img src={u.avatar_url} alt="" className="size-7 rounded-full" />
                   )}
                   <span className="flex-1 truncate text-sm font-medium">
-                    {u.username ?? "Anónimo"}
+                    {u.username ?? t.anonymous}
                   </span>
                   <span className="text-muted-foreground text-xs">
-                    {u.count} {u.count === 1 ? "entry" : "entries"}
+                    {entryCount(u.count, locale)}
                   </span>
                   <span className="text-accent font-mono text-sm font-semibold">
                     {u.total}
@@ -150,9 +158,9 @@ export default async function LeaderboardPage() {
           ) : (
             <EmptyState
               icon={Trophy}
-              title="Aún no hay datos en el ranking"
+              title={t.noRank}
               href="/challenges"
-              cta="Participa en un reto"
+              cta={t.participate}
             />
           )}
         </div>
@@ -161,7 +169,7 @@ export default async function LeaderboardPage() {
   )
 }
 
-function ChallengeLeaderboard({
+async function ChallengeLeaderboard({
   label,
   challenge,
   submissions,
@@ -172,6 +180,7 @@ function ChallengeLeaderboard({
   submissions: Submission[]
   likedIds: Set<string>
 }) {
+  const t = await getMessages()
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold">{label}</h2>
@@ -193,19 +202,19 @@ function ChallengeLeaderboard({
           ) : (
             <EmptyState
               icon={Users}
-              title="Aún no hay entries"
-              description="Sé el primero en enviar tu diseño."
+              title={t.empty}
+              description={t.first}
               href={`/challenge/${challenge.slug}`}
-              cta="Abrir el reto"
+              cta={t.open}
             />
           )}
         </>
       ) : (
         <EmptyState
           icon={Swords}
-          title={`No hay ${label.toLowerCase()} activo`}
+          title={t.inactive}
           href="/challenges"
-          cta="Ver retos"
+          cta={t.browse}
         />
       )}
     </div>

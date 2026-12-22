@@ -1,18 +1,20 @@
+import { getMessages } from "@/lib/i18n/server"
 import Link from "next/link"
 import { PageShell } from "@/components/page-shell"
 
-export default function NotFound() {
+export default async function NotFound() {
+  const t = await getMessages()
   return (
     <PageShell className="max-w-lg text-center">
-      <h1 className="text-2xl font-bold">Reto no encontrado</h1>
+      <h1 className="text-2xl font-bold">{t.missingChallenge}</h1>
       <p className="text-muted-foreground mt-2 text-sm">
-        Este reto no existe o ya no está activo.
+        {t.unavailable}
       </p>
       <Link
         href="/challenges"
         className="text-accent mt-4 inline-block text-sm hover:underline"
       >
-        ← Volver a los retos
+        {t.backChallenges}
       </Link>
     </PageShell>
   )

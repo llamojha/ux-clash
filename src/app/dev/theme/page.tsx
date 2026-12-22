@@ -1,3 +1,4 @@
+import { getMessages } from "@/lib/i18n/server"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,21 +23,22 @@ const colors = [
   "ring",
 ]
 
-export default function ThemePage() {
+export default async function ThemePage() {
+  const t = await getMessages()
   return (
     <div className="mx-auto max-w-4xl space-y-12 p-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">
-          UX Clash | Theme Preview
+          {t.themeTitle}
         </h1>
         <p className="text-muted-foreground mt-2">
-          Modern Editorial design system. Dark-mode first.
+          {t.system}
         </p>
       </div>
 
       {/* Colors */}
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold">Colors</h2>
+        <h2 className="text-xl font-semibold">{t.colors}</h2>
         <div className="grid grid-cols-4 gap-3">
           {colors.map((name) => (
             <div key={name} className="space-y-1.5">
@@ -52,51 +54,51 @@ export default function ThemePage() {
 
       {/* Typography */}
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold">Typography</h2>
+        <h2 className="text-xl font-semibold">{t.typography}</h2>
         <div className="space-y-3">
           <p className="text-4xl font-bold tracking-tight">
-            Heading | Geist Sans
+            {t.heading}
           </p>
-          <p className="text-lg">Body text, clean and readable at any size.</p>
+          <p className="text-lg">{t.body}</p>
           <p className="text-muted-foreground text-sm">
-            Muted text for secondary information.
+            {t.muted}
           </p>
           <p className="font-mono text-sm">
-            Monospace | Geist Mono for code contexts.
+            {t.mono}
           </p>
         </div>
       </section>
 
       {/* Components */}
       <section className="space-y-4">
-        <h2 className="text-xl font-semibold">Components</h2>
+        <h2 className="text-xl font-semibold">{t.components}</h2>
 
         <div className="flex flex-wrap gap-3">
-          <Button>Primary</Button>
-          <Button variant="secondary">Secondary</Button>
-          <Button variant="outline">Outline</Button>
-          <Button variant="ghost">Ghost</Button>
-          <Button variant="destructive">Destructive</Button>
+          <Button>{t.primary}</Button>
+          <Button variant="secondary">{t.secondary}</Button>
+          <Button variant="outline">{t.outline}</Button>
+          <Button variant="ghost">{t.ghost}</Button>
+          <Button variant="destructive">{t.destructive}</Button>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Badge>Default</Badge>
-          <Badge variant="secondary">Secondary</Badge>
-          <Badge variant="outline">Outline</Badge>
-          <Badge variant="destructive">Destructive</Badge>
+          <Badge>{t.default}</Badge>
+          <Badge variant="secondary">{t.secondary}</Badge>
+          <Badge variant="outline">{t.outline}</Badge>
+          <Badge variant="destructive">{t.destructive}</Badge>
         </div>
 
         <div className="max-w-sm">
-          <Input placeholder="Type something..." />
+          <Input placeholder={t.placeholder} />
         </div>
 
         <Card className="max-w-sm">
           <CardHeader>
-            <CardTitle>Challenge Card</CardTitle>
+            <CardTitle>{t.demo}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground text-sm">
-              This is how cards look in the UX Clash design system.
+              {t.example}
             </p>
           </CardContent>
         </Card>
