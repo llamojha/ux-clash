@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react"
 import { roomsApi } from "./rooms-api"
-import { errorKind, type RoomErrorKind, type RoomSubmission, type RoomView } from "./types"
+import { roomError, type RoomError, type RoomSubmission, type RoomView } from "./types"
 
 const RETRY_MS = [3000, 6000, 12000]
 
 /** Reload on phase/submission changes or manual refresh. Retry transient failures even during a stable vote. */
 export function useGallery(room: RoomView, enabled: boolean) {
   const [items, setItems] = useState<RoomSubmission[] | null>(null)
-  const [error, setError] = useState<RoomErrorKind | null>(null)
+  const [error, setError] = useState<RoomError | null>(null)
   const [nonce, setNonce] = useState(0)
   const key = `${room.phase}|${room.submissions.map((s) => `${s.id}:${s.updated_at}`).join(",")}|${nonce}`
 
@@ -26,12 +26,13 @@ export function useGallery(room: RoomView, enabled: boolean) {
         setError(null)
       } catch (e) {
         if (cancelled) return
-        const kind = errorKind(e)
-        setError(kind)
+        const failure = roomError(e)
+        const { kind } = failure
+        setError(failure)
         if (retries >= RETRY_MS.length) return
-        if (kind === "network" || kind === "unknown" || kind === "rate_limited") {
+        if (kind === "network" || kind === "server" || kind === "unknown" || kind === "rate_limited") {
           const delay = RETRY_MS[retries++]
-          timer = setTimeout(load, kind === "rate_limited" ? Math.max(delay, 10000) : delay)
+          timer = setTimeout(load, kind === "rate_limited" ? Math.max(delay, 10000, (failure.retryAfter ?? 0) * 1000) : delay)
         }
       }
     }

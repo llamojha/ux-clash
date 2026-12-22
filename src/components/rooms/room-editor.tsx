@@ -34,5 +34,5 @@ export function RoomEditor({ room, skewMs }: { room: RoomView; skewMs: number })
     created_at: room.starts_at ?? room.now,
   }
   const initial = room.my_submission ? { html: room.my_submission.html, css: room.my_submission.css } : null
-  return <EditorArena challenge={challenge} room={{ code: room.code, initial }} />
+  return <EditorArena challenge={challenge} room={{ code: room.code, initial, snapshot: c }} />
 }

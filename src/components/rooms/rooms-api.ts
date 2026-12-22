@@ -1,6 +1,7 @@
+import { isRoomErrorCode, type RoomErrorCode } from "@/lib/rooms/errors"
 import { RoomError, type RoomErrorKind, type RoomSubmission, type RoomView } from "./types"
 
-const BY_CODE: Record<string, RoomErrorKind> = {
+const BY_CODE: Record<RoomErrorCode, RoomErrorKind> = {
   rooms_disabled: "disabled",
   room_not_found: "not_found",
   room_expired: "expired",
@@ -11,45 +12,97 @@ const BY_CODE: Record<string, RoomErrorKind> = {
   rate_limited: "rate_limited",
   bad_phase: "bad_phase",
   time_up: "time_up",
-  not_host: "forbidden",
-  no_seat: "forbidden",
-  bad_origin: "forbidden",
+  not_host: "not_host",
+  no_seat: "no_seat",
+  bad_origin: "bad_origin",
   own_submission: "own_submission",
-  no_submission: "not_found",
+  no_submission: "no_submission",
+  server_error: "server",
   too_large: "too_large",
   invalid_input: "invalid",
   bad_json: "invalid",
   bad_content_type: "invalid",
 }
 
-function kindFor(status: number, body: unknown): RoomErrorKind {
-  const e = (body as { error?: unknown } | null)?.error
-  if (typeof e === "string" && BY_CODE[e]) return BY_CODE[e]
-  if (status === 404) return "not_found"
-  if (status === 410) return "expired"
-  if (status === 429) return "rate_limited"
-  return "unknown"
+const fields = new Set([
+  "challenge", "challenge.title", "challenge.scenario", "challenge.objective",
+  "challenge.constraints", "challenge.viewport", "challenge.template_html", "challenge.template_css",
+  "challenge.source_slug", "duration_seconds", "voting_seconds", "nickname", "role",
+  "to", "locked", "html", "css", "submission_id",
+])
+
+function failure(res: Response, body: unknown) {
+  const { status } = res
+  const data = record(body) ? body : {}
+  const code = isRoomErrorCode(data.error) ? data.error : undefined
+  const field = typeof data.field === "string" && fields.has(data.field) ? data.field : undefined
+  const retry = res.headers.get("Retry-After")
+  const seconds = retry && /^\d+$/.test(retry) ? Number(retry)
+    : retry ? Math.ceil((Date.parse(retry) - Date.now()) / 1000) : 0
+  const fallback: Record<number, RoomErrorKind> = {
+    400: "invalid", 401: "no_seat", 403: "forbidden", 404: "not_found", 410: "expired",
+    413: "too_large", 415: "invalid", 429: "rate_limited",
+  }
+  const kind = status >= 500 ? "server" : status === 429 ? "rate_limited"
+    : code ? BY_CODE[code] : fallback[status] ?? "unknown"
+  return new RoomError(kind, status, code, field, seconds > 0 && seconds <= 2147483 ? seconds : undefined)
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+const record = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v)
+const date = (v: unknown) => typeof v === "string" && Number.isFinite(Date.parse(v))
+const phase = (v: unknown) => v === "lobby" || v === "open" || v === "voting" || v === "closed"
+const strings = (v: Record<string, unknown>, ...keys: string[]) => keys.every(k => typeof v[k] === "string")
+const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+
+function submissions(value: unknown, content: boolean) {
+  return Array.isArray(value) && value.every(s => record(s) && strings(s, "id", "nickname") &&
+    date(s.updated_at) && typeof s.mine === "boolean" && typeof s.voted === "boolean" &&
+    (s.votes === null || count(s.votes)) && (s.rank === null || count(s.rank)) &&
+    (!content || strings(s, "html", "css")))
+}
+
+function view(v: unknown, code: string): v is RoomView {
+  if (!record(v) || v.code !== code || !phase(v.phase)) return false
+  const { challenge: c, me, my_submission: mine } = v
+  return date(v.now) && date(v.expires_at) && typeof v.locked === "boolean" &&
+    [v.starts_at, v.submit_until, v.voting_until].every(t => t === null || date(t)) &&
+    [v.duration_seconds, v.voting_seconds, v.max_seats, v.seat_count].every(count) &&
+    record(c) && strings(c, "title", "scenario", "objective", "viewport", "template_html", "template_css") &&
+    (c.constraints === null || typeof c.constraints === "string") &&
+    (c.source_slug === undefined || typeof c.source_slug === "string") &&
+    (v.role === "seat" ? record(me) && strings(me, "seat_id", "nickname")
+      : (v.role === "host" || v.role === "none") && me === null) &&
+    (mine === null || (v.role === "seat" && record(mine) && strings(mine, "html", "css") && date(mine.updated_at))) &&
+    Array.isArray(v.seats) && v.seats.every(s => record(s) && strings(s, "id", "nickname") && typeof s.submitted === "boolean") &&
+    submissions(v.submissions, false)
+}
+
+type Check = (body: Record<string, unknown>) => boolean
+
+async function call<T>(path: string, valid: Check, data?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
-      ...init,
       cache: "no-store",
       credentials: "same-origin",
-      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+      ...(data === undefined ? {} : {
+        method: "POST", body: JSON.stringify(data), headers: { "Content-Type": "application/json" },
+      }),
     })
   } catch {
     throw new RoomError("network")
   }
-  const body = await res.json().catch(() => null)
-  if (!res.ok) throw new RoomError(kindFor(res.status, body), (body as { message?: string } | null)?.message)
+  const body: unknown = await res.json().catch(() => null)
+  if (!res.ok) throw failure(res, body)
+  if (!record(body) || !valid(body)) throw new RoomError("malformed", res.status)
   return body as T
 }
 
-const post = <T>(path: string, data: unknown = {}) =>
-  call<T>(path, { method: "POST", body: JSON.stringify(data) })
+function action(code: string, path: string, data = {}) {
+  return call<{ ok: true; view: RoomView }>(`/api/rooms/${code}/${path}`, b =>
+    b.ok === true && view(b.view, code) && b.view.role === (path === "join" ? "seat" : "host"), data)
+}
 
 export interface NewRoomChallenge {
   title: string
@@ -63,14 +116,19 @@ export interface NewRoomChallenge {
 }
 
 export const roomsApi = {
-  get: (code: string) => call<RoomView>(`/api/rooms/${code}`),
-  gallery: (code: string) => call<{ phase: string; submissions: RoomSubmission[] }>(`/api/rooms/${code}/gallery`),
+  get: (code: string) => call<RoomView>(`/api/rooms/${encodeURIComponent(code)}`, b => view(b, code)),
+  gallery: (code: string) => call<{ phase: string; submissions: RoomSubmission[] }>(
+    `/api/rooms/${code}/gallery`, b => phase(b.phase) && submissions(b.submissions, true)),
   create: (data: { challenge: NewRoomChallenge; duration_seconds: number; voting_seconds: number }) =>
-    post<{ ok: true; code: string; view: RoomView }>("/api/rooms", data),
-  join: (code: string, nickname: string) => post<{ ok: true; view: RoomView }>(`/api/rooms/${code}/join`, { nickname }),
-  start: (code: string) => post<{ ok: true; view: RoomView }>(`/api/rooms/${code}/start`),
-  setPhase: (code: string, to: "voting" | "closed") => post<{ ok: true; view: RoomView }>(`/api/rooms/${code}/phase`, { to }),
-  lock: (code: string, locked: boolean) => post<{ ok: true; view: RoomView }>(`/api/rooms/${code}/lock`, { locked }),
-  submit: (code: string, data: { html: string; css: string }) => post<{ ok: true; updated_at: string }>(`/api/rooms/${code}/submit`, data),
-  vote: (code: string, submission_id: string) => post<{ ok: true; voted: boolean }>(`/api/rooms/${code}/vote`, { submission_id }),
+    call<{ ok: true; code: string; view: RoomView }>("/api/rooms", b =>
+      b.ok === true && typeof b.code === "string" && /^[A-HJ-NP-Z2-9]{6}$/.test(b.code) &&
+      view(b.view, b.code) && b.view.role === "host" && b.view.phase === "lobby", data),
+  join: (code: string, nickname: string) => action(code, "join", { nickname }),
+  start: (code: string) => action(code, "start"),
+  setPhase: (code: string, to: "voting" | "closed") => action(code, "phase", { to }),
+  lock: (code: string, locked: boolean) => action(code, "lock", { locked }),
+  submit: (code: string, data: { html: string; css: string }) =>
+    call<{ ok: true; updated_at: string }>(`/api/rooms/${code}/submit`, b => b.ok === true && date(b.updated_at), data),
+  vote: (code: string, submission_id: string) =>
+    call<{ ok: true; voted: boolean }>(`/api/rooms/${code}/vote`, b => b.ok === true && typeof b.voted === "boolean", { submission_id }),
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { roomsApi } from "./rooms-api"
-import { RoomError, type RoomErrorKind, type RoomView } from "./types"
+import { roomError, type RoomError, type RoomErrorKind, type RoomView } from "./types"
 
 const POLL_MS = 3000
 const BACKOFF_MS = 10000
@@ -12,7 +12,7 @@ const TERMINAL: RoomErrorKind[] = ["not_found", "expired", "disabled"]
 export interface UseRoom {
   room: RoomView | null
   /** Last error; transient ones keep `room` from the previous poll. */
-  error: RoomErrorKind | null
+  error: RoomError | null
   loading: boolean
   /** Offset to add to the client clock to get server time (ms). */
   skewMs: number
@@ -22,12 +22,13 @@ export interface UseRoom {
 /** Polls GET /api/rooms/CODE every 3 s, refreshes when the tab becomes visible again. */
 export function useRoom(code: string): UseRoom {
   const [room, setRoom] = useState<RoomView | null>(null)
-  const [error, setError] = useState<RoomErrorKind | null>(null)
+  const [error, setError] = useState<RoomError | null>(null)
   const [loading, setLoading] = useState(true)
   const [skewMs, setSkewMs] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stopped = useRef(false)
   const inflight = useRef(false)
+  const failures = useRef(0)
   const delay = useRef(POLL_MS)
 
   const load = useCallback(async () => {
@@ -41,15 +42,21 @@ export function useRoom(code: string): UseRoom {
       if (Number.isFinite(t)) setSkewMs(t - (sent + Date.now()) / 2)
       setRoom(r)
       setError(null)
+      failures.current = 0
       delay.current = POLL_MS
     } catch (e) {
-      const kind = e instanceof RoomError ? e.kind : "unknown"
-      setError(kind)
+      const failure = roomError(e)
+      const { kind } = failure
+      setError(failure)
+      failures.current++
       if (TERMINAL.includes(kind)) {
         stopped.current = true
         setRoom(null)
       }
-      delay.current = kind === "rate_limited" ? BACKOFF_MS : POLL_MS
+      if (failures.current >= 4 || !["network", "rate_limited", "server", "unknown"].includes(kind)) {
+        stopped.current = true
+      }
+      delay.current = kind === "rate_limited" ? Math.max(BACKOFF_MS, (failure.retryAfter ?? 0) * 1000) : POLL_MS
     } finally {
       inflight.current = false
       setLoading(false)
@@ -81,7 +88,11 @@ export function useRoom(code: string): UseRoom {
     }
   }, [load])
 
-  const refresh = useCallback(() => tick.current(), [])
+  const refresh = useCallback(() => {
+    failures.current = 0
+    stopped.current = false
+    return tick.current()
+  }, [])
 
   return { room, error, loading, skewMs, refresh }
 }
