@@ -1,5 +1,3 @@
-import DOMPurify from "isomorphic-dompurify"
-
 // Caps checked before DOMPurify/jsdom runs: it is quadratic on long runs of unclosed formatting tags
 // (13,000 "<b>" took ~114 s). Real pages stay far below both limits.
 const MAX_TAGS = 1500
@@ -22,6 +20,10 @@ export function htmlTooComplex(html: string): boolean {
 
 /** Sanitize user HTML — strips scripts, event handlers, dangerous tags */
 export function sanitizeHtml(html: string): string {
+  // Keep jsdom initialization inside the handler, after method and access checks.
+  // Preview rendering is synchronous. Let load failures abort the write.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const DOMPurify: typeof import("isomorphic-dompurify") = require("isomorphic-dompurify")
   return DOMPurify.sanitize(html, {
     FORBID_TAGS: ["script", "iframe", "object", "embed", "form"],
     FORBID_ATTR: ["onerror", "onload", "onclick", "onmouseover", "onfocus", "onblur"],
