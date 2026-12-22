@@ -1,6 +1,6 @@
 import Link from "next/link"
+import { ArrowRight, Monitor, MonitorSmartphone, Smartphone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CountdownTimer } from "@/components/countdown-timer"
 import type { Database } from "@/lib/database.types"
 
@@ -11,36 +11,50 @@ const TYPE_LABEL: Record<string, string> = {
   weekly: "Semanal",
 }
 
-const VIEWPORT_LABEL: Record<string, string> = {
-  mobile: "Móvil",
-  desktop: "Escritorio",
-  both: "Ambos",
+const VIEWPORT: Record<string, { label: string; Icon: typeof Monitor }> = {
+  mobile: { label: "Móvil", Icon: Smartphone },
+  desktop: { label: "Escritorio", Icon: Monitor },
+  both: { label: "Ambos", Icon: MonitorSmartphone },
 }
 
 export function ChallengeCard({ challenge }: { challenge: Challenge }) {
+  const vp = VIEWPORT[challenge.viewport] ?? VIEWPORT.both
   return (
-    <Link href={`/challenge/${challenge.slug}`} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-      <Card className="hover:border-accent/50 hover:shadow-[0_0_16px_rgba(74,222,128,0.15)] min-h-52 transition-all hover:-translate-y-0.5">
-        <CardHeader className="pb-3">
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="text-xs">
-              {TYPE_LABEL[challenge.type] ?? challenge.type}
-            </Badge>
-            <Badge variant="secondary" className="text-xs">
-              {VIEWPORT_LABEL[challenge.viewport] ?? challenge.viewport}
-            </Badge>
-            {challenge.ends_at && (
+    <Link
+      href={`/challenge/${challenge.slug}`}
+      className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <article className="border-border bg-card group-hover:border-accent/60 flex h-full flex-col gap-4 rounded-xl border p-5 transition-all group-hover:shadow-[0_0_20px_rgba(74,222,128,0.12)] group-hover:-translate-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="text-xs">
+            {TYPE_LABEL[challenge.type] ?? challenge.type}
+          </Badge>
+          <Badge variant="secondary" className="gap-1 text-xs">
+            <vp.Icon className="size-3" aria-hidden="true" />
+            {vp.label}
+          </Badge>
+          {challenge.ends_at && (
+            <span className="ml-auto">
               <CountdownTimer endsAt={challenge.ends_at} />
-            )}
-          </div>
-          <CardTitle className="text-lg">{challenge.title}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground text-sm">
+            </span>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-lg leading-snug font-semibold tracking-tight">
+            {challenge.title}
+          </h3>
+          <p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed">
             {challenge.scenario}
           </p>
-        </CardContent>
-      </Card>
+        </div>
+        <span className="text-accent mt-auto inline-flex items-center gap-1 pt-1 text-sm font-semibold">
+          Abrir reto
+          <ArrowRight
+            className="size-4 transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        </span>
+      </article>
     </Link>
   )
 }

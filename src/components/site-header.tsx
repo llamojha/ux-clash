@@ -1,6 +1,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { UserMenu } from "@/components/user-menu"
+import { ThemeToggle } from "@/components/theme-toggle"
 
 export function SiteHeader() {
   return (
@@ -32,7 +33,10 @@ export function SiteHeader() {
             </Link>
           </nav>
         </div>
-        <UserMenu />
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <UserMenu />
+        </div>
       </div>
     </header>
   )

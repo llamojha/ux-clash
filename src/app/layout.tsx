@@ -15,7 +15,8 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 })
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://uxclash.com"
+// Set NEXT_PUBLIC_SITE_URL in production; the fallback only serves local dev.
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
 
 export const metadata: Metadata = {
   title: {
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
     template: "%s | UX Clash",
   },
   description:
-    "Diseña interfaces con HTML + Tailwind para retos reales, compite en un leaderboard con scoring de IA y validación social.",
+    "Diseña interfaces con HTML + Tailwind para retos reales, compite en un leaderboard y consigue el voto de la comunidad.",
   keywords: ["UX", "UI", "diseño", "competición", "HTML", "Tailwind", "frontend"],
   authors: [{ name: "UX Clash" }],
   creator: "UX Clash",
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
     siteName: "UX Clash",
     title: "UX Clash | La arena competitiva de UX/UI en código",
     description:
-      "Diseña interfaces con HTML + Tailwind para retos reales, compite en un leaderboard con scoring de IA y validación social.",
+      "Diseña interfaces con HTML + Tailwind para retos reales, compite en un leaderboard y consigue el voto de la comunidad.",
     images: [
       {
         url: "/og.png",
@@ -49,7 +50,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "UX Clash | La arena competitiva de UX/UI en código",
     description:
-      "Diseña interfaces con HTML + Tailwind para retos reales, compite en un leaderboard con scoring de IA y validación social.",
+      "Diseña interfaces con HTML + Tailwind para retos reales, compite en un leaderboard y consigue el voto de la comunidad.",
     images: ["/og.png"],
   },
   icons: {
@@ -66,8 +67,17 @@ export default function RootLayout({
   return (
     <html
       lang="es"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
+      <head>
+        {/* Applies a saved light theme before first paint (no flash). Default stays dark. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem("uxclash-theme")==="light"){var c=document.documentElement.classList;c.remove("dark");c.add("light")}}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="flex min-h-full flex-col">
         <SiteHeader />
         {children}

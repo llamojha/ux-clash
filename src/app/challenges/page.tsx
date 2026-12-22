@@ -1,4 +1,6 @@
 import { PageShell } from "@/components/page-shell"
+import { EmptyState } from "@/components/empty-state"
+import { Swords } from "lucide-react"
 import { ChallengeCard } from "@/components/challenge-card"
 import { createClient } from "@/lib/supabase/server"
 import type { Database } from "@/lib/database.types"
@@ -32,7 +34,7 @@ export default async function ChallengesPage() {
     <PageShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Retos</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Retos</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Elige un reto y demuestra tu criterio de UX/UI.
           </p>
@@ -45,11 +47,13 @@ export default async function ChallengesPage() {
             ))}
           </div>
         ) : (
-          <div className="border-border rounded-lg border border-dashed p-12 text-center">
-            <p className="text-muted-foreground text-sm">
-              No hay retos activos todavía.
-            </p>
-          </div>
+          <EmptyState
+            icon={Swords}
+            title="No hay retos activos todavía"
+            description="Los nuevos retos aparecen cada día y cada semana."
+            href="/leaderboard"
+            cta="Ver el leaderboard"
+          />
         )}
 
         {past.length > 0 && (

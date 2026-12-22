@@ -68,9 +68,11 @@ export function LikeButton({
       onClick={toggle}
       disabled={pending}
       className="text-muted-foreground hover:text-accent flex items-center gap-1 text-sm transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      aria-label={liked ? "Quitar like" : "Dar like"}
+      aria-pressed={liked}
+      aria-label="Like"
     >
       <Heart
+        aria-hidden="true"
         className={cn(size === "lg" ? "size-5" : "size-4", liked && "fill-accent text-accent")}
       />
       <span className={cn("font-mono", size === "lg" ? "text-sm font-semibold" : "text-xs")}>{count}</span>

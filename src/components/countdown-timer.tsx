@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { Timer } from "lucide-react"
 
 function formatRemaining(ms: number) {
   if (ms <= 0) return ""
@@ -31,8 +32,9 @@ export function CountdownTimer({ endsAt }: { endsAt: string }) {
 
   if (remaining === null) {
     return (
-      <span className="text-accent font-mono text-sm font-semibold">
-        ⏱ --:--:--
+      <span className="text-accent inline-flex items-center gap-1 font-mono text-sm font-semibold">
+        <Timer className="size-3.5" aria-hidden="true" />
+        --:--:--
       </span>
     )
   }
@@ -44,8 +46,10 @@ export function CountdownTimer({ endsAt }: { endsAt: string }) {
   }
 
   return (
-    <span className="text-accent font-mono text-sm font-semibold">
-      ⏱ {remaining}
+    <span className="text-accent inline-flex items-center gap-1 font-mono text-sm font-semibold">
+      <Timer className="size-3.5" aria-hidden="true" />
+      <span className="sr-only">Termina en </span>
+      {remaining}
     </span>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useRef, useEffect, useMemo } from "react"
 import { buildSrcdoc } from "@/lib/srcdoc"
 import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog"
 import { XIcon, Monitor, Smartphone } from "lucide-react"
@@ -14,21 +14,54 @@ export function SubmissionPreview({ html, css, viewport = "desktop" }: { html: s
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<"mobile" | "desktop">(viewport === "mobile" ? "mobile" : "desktop")
   const size = viewport === "mobile" ? IFRAME_SIZE.mobile : IFRAME_SIZE.desktop
-  const doc = buildSrcdoc(html, css)
+  // Memoised: every call builds a fresh nonce, and a changed srcDoc would reload the iframe on each render.
+  const doc = useMemo(() => buildSrcdoc(html, css), [html, css])
+  const thumbRef = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
+  // Mount the thumbnail iframe only once it is near the viewport.
+  useEffect(() => {
+    const el = thumbRef.current
+    if (!el) return
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: "100px" },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
 
   return (
     <>
       <div
-        className="bg-muted relative h-32 w-full cursor-zoom-in overflow-hidden rounded-md"
+        ref={thumbRef}
+        role="button"
+        tabIndex={0}
+        aria-label="Abrir vista previa interactiva"
+        className="bg-muted focus-visible:ring-ring relative h-32 w-full cursor-zoom-in overflow-hidden rounded-md outline-none focus-visible:ring-2"
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true) }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setOpen(true) }
+        }}
       >
-        <iframe
-          srcDoc={doc}
-          sandbox="allow-scripts"
-          className={`pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 origin-top ${size}`}
-          title="Vista previa"
-          loading="lazy"
-        />
+        {!loaded && <div className="bg-muted-foreground/10 absolute inset-0 motion-safe:animate-pulse" aria-hidden="true" />}
+        {visible && (
+          <iframe
+            srcDoc={doc}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            onLoad={() => setLoaded(true)}
+            className={`pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 origin-top ${size}`}
+            title="Vista previa"
+            tabIndex={-1}
+          />
+        )}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent showCloseButton={false} className="border-border bg-background flex flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl h-[85vh]">
@@ -58,6 +91,7 @@ export function SubmissionPreview({ html, css, viewport = "desktop" }: { html: s
             <iframe
               srcDoc={doc}
               sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
               className={view === "mobile" ? "mx-auto h-[812px] w-[375px] border border-border rounded-md" : "h-[800px] w-full"}
               title="Vista previa interactiva"
             />

@@ -1,29 +1,14 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import { Monitor, Smartphone } from "lucide-react"
-import { sanitizeHtml, sanitizeCss } from "@/lib/sanitize"
+import { buildSrcdoc } from "@/lib/srcdoc"
 
 type Viewport = "mobile" | "desktop"
 
-const VIEWPORT_WIDTH: Record<Viewport, string> = {
-  mobile: "375px",
-  desktop: "1280px",
-}
-
-function buildSrcdoc(html: string, css: string) {
-  const safe = sanitizeHtml(html)
-  const safeCss = sanitizeCss(css)
-  return `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="https://unpkg.com/@tailwindcss/browser@4"><\/script>
-<style>${safeCss}</style>
-</head>
-<body style="background:#fff">${safe}</body>
-</html>`
+const VIEWPORT_WIDTH: Record<Viewport, number> = {
+  mobile: 375,
+  desktop: 1280,
 }
 
 export function PreviewPanel({
@@ -40,6 +25,24 @@ export function PreviewPanel({
   )
   const [debouncedDoc, setDebouncedDoc] = useState(() => buildSrcdoc(html, css))
   const timer = useRef<ReturnType<typeof setTimeout>>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [stage, setStage] = useState({ w: 0, h: 0 })
+
+  // Track the stage size so the fixed-width iframe can be scaled to fit.
+  useLayoutEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setStage({ w: width, h: height })
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const logicalW = VIEWPORT_WIDTH[viewport]
+  const scale = stage.w > 0 ? Math.min(1, stage.w / logicalW) : 1
+  const logicalH = stage.h > 0 ? stage.h / scale : 0
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current)
@@ -57,27 +60,41 @@ export function PreviewPanel({
         </span>
         <button
           onClick={() => setViewport("mobile")}
-          className={`rounded p-1 ${viewport === "mobile" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          aria-label="Mobile preview"
+          className={`focus-visible:ring-ring rounded p-1 outline-none focus-visible:ring-2 ${viewport === "mobile" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          aria-label="Vista móvil"
+          aria-pressed={viewport === "mobile"}
         >
           <Smartphone className="size-3.5" />
         </button>
         <button
           onClick={() => setViewport("desktop")}
-          className={`rounded p-1 ${viewport === "desktop" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          aria-label="Desktop preview"
+          className={`focus-visible:ring-ring rounded p-1 outline-none focus-visible:ring-2 ${viewport === "desktop" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          aria-label="Vista escritorio"
+          aria-pressed={viewport === "desktop"}
         >
           <Monitor className="size-3.5" />
         </button>
       </div>
-      <div className="flex-1 overflow-auto bg-neutral-800 p-2">
-        <iframe
-          srcDoc={debouncedDoc}
-          sandbox="allow-scripts"
-          className="mx-auto block h-full border-0 bg-white"
-          style={{ width: VIEWPORT_WIDTH[viewport] }}
-          title="Vista previa"
-        />
+      <div ref={stageRef} className="min-h-0 flex-1 overflow-hidden bg-neutral-800">
+        <div
+          className="mx-auto"
+          style={{ width: logicalW * scale, height: stage.h }}
+        >
+          <iframe
+            srcDoc={debouncedDoc}
+            suppressHydrationWarning /* nonce differs between SSR and client; the document is self-consistent */
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            className="block border-0 bg-white"
+            style={{
+              width: logicalW,
+              height: logicalH || "100%",
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+            }}
+            title="Vista previa"
+          />
+        </div>
       </div>
     </div>
   )
