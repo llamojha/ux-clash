@@ -92,7 +92,7 @@ export function HostPanel({
               {room.locked ? <Lock /> : <LockOpen />} {room.locked ? "Abrir entrada" : "Cerrar entrada"}
             </Button>
           )}
-          {room.phase !== "closed" && (
+          {(room.phase === "open" || room.phase === "voting") && (
             <Button size="lg" variant="destructive" disabled={busy} onClick={() => setConfirmClose(true)}>
               Cerrar clase
             </Button>

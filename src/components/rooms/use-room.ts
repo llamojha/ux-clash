@@ -45,7 +45,10 @@ export function useRoom(code: string): UseRoom {
     } catch (e) {
       const kind = e instanceof RoomError ? e.kind : "unknown"
       setError(kind)
-      if (TERMINAL.includes(kind)) stopped.current = true
+      if (TERMINAL.includes(kind)) {
+        stopped.current = true
+        setRoom(null)
+      }
       delay.current = kind === "rate_limited" ? BACKOFF_MS : POLL_MS
     } finally {
       inflight.current = false
