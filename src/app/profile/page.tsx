@@ -46,14 +46,15 @@ export default async function ProfilePage() {
 
   // Get challenge titles for each submission
   const challengeIds = [...new Set(submissions.map((s) => s.challenge_id))]
-  const challengeMap = new Map<string, { title: string; slug: string; viewport: string }>()
+  const challengeMap = new Map<string, { title: string; original: boolean; viewport: string }>()
   if (challengeIds.length > 0) {
     const { data: challenges } = await supabase
       .from("uxclash_challenges")
       .select("id, slug, title, scenario, objective, constraints, viewport, type, template_html, template_css, ends_at")
       .in("id", challengeIds)
     for (const c of challenges ?? []) {
-      challengeMap.set(c.id, { title: localizeChallenge(c, locale).title, slug: c.slug, viewport: c.viewport })
+      const { title, original } = localizeChallenge(c, locale)
+      challengeMap.set(c.id, { title, original, viewport: c.viewport })
     }
   }
 
@@ -89,8 +90,9 @@ export default async function ProfilePage() {
                 >
                   <SubmissionPreview html={s.html} css={s.css ?? ""} viewport={challenge?.viewport} />
                   <div className="p-3">
-                    <p className="truncate text-sm font-medium">
+                    <p className="wrap-anywhere text-sm font-medium">
                       {challenge?.title ?? t.challenge}
+                      {challenge?.original && ` (${t.original})`}
                     </p>
                     <div className="text-muted-foreground mt-1 flex items-center justify-between text-xs">
                       <span>{new Date(s.created_at).toLocaleDateString(formats[locale])}</span>

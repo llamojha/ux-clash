@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { act, createElement as h } from "react"
 import { createRoot } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import SubmissionPage from "@/app/submission/[id]/page"
+import ProfilePage from "@/app/profile/page"
+import UserPage from "@/app/user/[username]/page"
 import { expect, it, vi } from "vitest"
 import { catalog, localizeChallenge } from "@/lib/i18n/challenges"
 import { localeCookie, resolveLocale } from "@/lib/i18n/locale"
@@ -13,6 +17,60 @@ const router = vi.hoisted(() => ({ refresh: vi.fn(), path: "/" }))
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => router.path }))
 vi.mock("@/components/user-menu", () => ({ UserMenu: () => "GitHub" }))
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => null }))
+vi.mock("@/components/like-button", () => ({ LikeButton: () => null }))
+vi.mock("@/components/share-button", () => ({ ShareButton: () => null }))
+vi.mock("@/components/submission-preview", () => ({ SubmissionPreview: () => null }))
+vi.mock("@/lib/srcdoc", () => ({ buildSrcdoc: () => "" }))
+
+const fixture = vi.hoisted(() => ({ locale: "en", changed: false, signedIn: false }))
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: fixture.locale }) }),
+}))
+const travel = catalog.find(row => row.source.slug === "travel-nav-d30")!
+const entry = { id: "00000000-0000-4000-8000-000000000001", challenge_id: "travel",
+  username: "participant", created_at: "2026-01-01", html: "", css: "" }
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: () => ({
+    auth: { getUser: () => ({ data: { user: fixture.signedIn ? { id: "owner" } : null } }) },
+    from(table: string) {
+      const challenge = { ...travel.source, id: entry.challenge_id,
+        objective: fixture.changed ? "Cambio" : travel.source.objective }
+      const data = table === "uxclash_challenges" ? challenge : entry
+      return {
+        select() { return this },
+        eq() { return this },
+        single: () => ({ data }),
+        order: () => ({ data: [data] }),
+        in: () => ({ data: [data] }),
+      }
+    },
+  }),
+}))
+
+for (const locale of ["en", "es"] as const) {
+  for (const changed of [true, false]) {
+    it(`labels only fallback titles in ${locale} (changed=${changed})`, async () => {
+      Object.assign(fixture, { locale, changed, signedIn: false })
+      const submission = await SubmissionPage({ params: Promise.resolve({ id: entry.id }) })
+      const user = await UserPage({ params: Promise.resolve({ username: entry.username }) })
+      fixture.signedIn = true
+      const profile = await ProfilePage()
+      const title = changed || locale === "es" ? travel.source.title : travel.en.title
+      const suffix = changed ? ` (${messages[locale].original})` : ""
+      for (const [page, href] of [
+        [submission, "/challenge/travel-nav-d30"],
+        [user, `/submission/${entry.id}`],
+        [profile, `/submission/${entry.id}`],
+      ] as const) {
+        const host = document.createElement("div")
+        host.innerHTML = renderToStaticMarkup(page)
+        const link = host.querySelector(`a[href="${href}"]`)!
+        const heading = link.querySelector("p") ?? link
+        expect.soft(heading.textContent, href).toBe(title + suffix)
+      }
+    })
+  }
+}
 
 it("defaults to Spanish and persists an explicit locale for a year", () => {
   expect([undefined, "es", "EN", "fr", "en"].map(resolveLocale)).toEqual(["es", "es", "es", "es", "en"])

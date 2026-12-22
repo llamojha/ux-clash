@@ -125,7 +125,7 @@ export default async function SubmissionPage({
                 href={`/challenge/${challenge.slug}`}
                 className="text-accent hover:underline font-medium"
               >
-                {challenge.title}
+                {challenge.title}{challenge.original && ` (${t.original})`}
               </Link>
             </div>
           )}
