@@ -1,8 +1,11 @@
+import { getMessages } from "@/lib/i18n/server"
 import { PageShell } from "@/components/page-shell"
 
-export default function ChallengeLoading() {
+export default async function ChallengeLoading() {
+  const t = await getMessages()
   return (
     <PageShell className="max-w-3xl">
+      <span className="sr-only" role="status">{t.loading}</span>
       <div className="space-y-6">
         <div className="flex gap-2">
           <div className="bg-muted h-5 w-16 animate-pulse rounded-full" />

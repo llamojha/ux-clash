@@ -1,3 +1,5 @@
+import { localizeChallenge } from "@/lib/i18n/challenges"
+import { getLocale, getMessages } from "@/lib/i18n/server"
 import Link from "next/link"
 import { ArrowRight, Monitor, MonitorSmartphone, Smartphone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -6,18 +8,20 @@ import type { Database } from "@/lib/database.types"
 
 type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
 
-const TYPE_LABEL: Record<string, string> = {
-  daily: "Diario",
-  weekly: "Semanal",
-}
+export async function ChallengeCard({ challenge }: { challenge: Challenge }) {
+  const t = await getMessages()
+  const copy = localizeChallenge(challenge, await getLocale())
+  const TYPE_LABEL: Record<string, string> = {
+    daily: t.daily,
+    weekly: t.weekly,
+  }
 
-const VIEWPORT: Record<string, { label: string; Icon: typeof Monitor }> = {
-  mobile: { label: "Móvil", Icon: Smartphone },
-  desktop: { label: "Escritorio", Icon: Monitor },
-  both: { label: "Ambos", Icon: MonitorSmartphone },
-}
+  const VIEWPORT: Record<string, { label: string; Icon: typeof Monitor }> = {
+    mobile: { label: t.mobile, Icon: Smartphone },
+    desktop: { label: t.desktop, Icon: Monitor },
+    both: { label: t.both, Icon: MonitorSmartphone },
+  }
 
-export function ChallengeCard({ challenge }: { challenge: Challenge }) {
   const vp = VIEWPORT[challenge.viewport] ?? VIEWPORT.both
   return (
     <Link
@@ -41,14 +45,14 @@ export function ChallengeCard({ challenge }: { challenge: Challenge }) {
         </div>
         <div className="space-y-1.5">
           <h3 className="text-lg leading-snug font-semibold tracking-tight">
-            {challenge.title}
+            {copy.title}{copy.original && ` (${t.original})`}
           </h3>
           <p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed">
-            {challenge.scenario}
+            {copy.scenario}
           </p>
         </div>
         <span className="text-accent mt-auto inline-flex items-center gap-1 pt-1 text-sm font-semibold">
-          Abrir reto
+          {t.openCard}
           <ArrowRight
             className="size-4 transition-transform group-hover:translate-x-0.5"
             aria-hidden="true"

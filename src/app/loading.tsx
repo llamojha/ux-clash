@@ -1,8 +1,11 @@
+import { getMessages } from "@/lib/i18n/server"
 import { PageShell } from "@/components/page-shell"
 
-export default function HomeLoading() {
+export default async function HomeLoading() {
+  const t = await getMessages()
   return (
     <PageShell className="space-y-12">
+      <span className="sr-only" role="status">{t.loading}</span>
       <section className="py-16 text-center sm:py-24">
         <div className="bg-muted mx-auto h-12 w-72 animate-pulse rounded" />
         <div className="bg-muted mx-auto mt-4 h-5 w-full max-w-96 animate-pulse rounded" />

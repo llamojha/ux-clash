@@ -1,8 +1,11 @@
+import { getMessages } from "@/lib/i18n/server"
 import { PageShell } from "@/components/page-shell"
 
-export default function LeaderboardLoading() {
+export default async function LeaderboardLoading() {
+  const t = await getMessages()
   return (
     <PageShell>
+      <span className="sr-only" role="status">{t.loading}</span>
       <div className="space-y-6">
         <div className="bg-muted h-8 w-40 animate-pulse rounded" />
         <div className="grid gap-8 lg:grid-cols-2">

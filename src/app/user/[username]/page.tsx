@@ -1,3 +1,7 @@
+import { localizeChallenge } from "@/lib/i18n/challenges"
+import { formats } from "@/lib/i18n/locale"
+import { entryCount } from "@/lib/i18n/public"
+import { getLocale, getMessages } from "@/lib/i18n/server"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import type { Metadata } from "next"
@@ -17,11 +21,12 @@ export async function generateMetadata({
 }: {
   params: Promise<{ username: string }>
 }): Promise<Metadata> {
+  const t = await getMessages()
   const { username } = await params
   const decoded = decodeURIComponent(username)
   return {
-    title: `${decoded} — Perfil`,
-    description: `Submissions de ${decoded} en UX Clash`,
+    title: `${decoded} — ${t.profile}`,
+    description: `${decoded} ${t.onSite} — ${t.entries}`,
   }
 }
 
@@ -30,6 +35,8 @@ export default async function UserPage({
 }: {
   params: Promise<{ username: string }>
 }) {
+  const t = await getMessages()
+  const locale = await getLocale()
   const { username } = await params
   const decoded = decodeURIComponent(username)
   const supabase = await createClient()
@@ -51,10 +58,10 @@ export default async function UserPage({
   if (challengeIds.length > 0) {
     const { data: challenges } = await supabase
       .from("uxclash_challenges")
-      .select("id, title, viewport")
+      .select("id, slug, title, scenario, objective, constraints, viewport, type, template_html, template_css, ends_at")
       .in("id", challengeIds)
     for (const c of challenges ?? []) {
-      challengeMap.set(c.id, { title: c.title, viewport: c.viewport })
+      challengeMap.set(c.id, { title: localizeChallenge(c, locale).title, viewport: c.viewport })
     }
   }
 
@@ -67,11 +74,11 @@ export default async function UserPage({
             <div>
               <h1 className="text-xl font-bold">{decoded}</h1>
               <p className="text-muted-foreground text-sm">
-                {submissions.length} {submissions.length === 1 ? "entry" : "entries"} · <Heart className="text-accent inline size-3.5 fill-current" /> {totalLikes}
+                {entryCount(submissions.length, locale)} · <Heart className="text-accent inline size-3.5 fill-current" /> {totalLikes}
               </p>
             </div>
           </div>
-          <ShareButton url={`/user/${username}`} title={`${decoded} en UX Clash`} />
+          <ShareButton url={`/user/${username}`} title={`${decoded} ${t.onSite}`} />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -85,9 +92,9 @@ export default async function UserPage({
               >
                 <SubmissionPreview html={s.html} css={s.css ?? ""} viewport={challenge?.viewport} />
                 <div className="p-3">
-                  <p className="truncate text-sm font-medium">{challenge?.title ?? "Reto"}</p>
+                  <p className="truncate text-sm font-medium">{challenge?.title ?? t.challenge}</p>
                   <div className="text-muted-foreground mt-1 flex items-center justify-between text-xs">
-                    <span>{new Date(s.created_at).toLocaleDateString("es-ES")}</span>
+                    <span>{new Date(s.created_at).toLocaleDateString(formats[locale])}</span>
                     <span className="flex items-center gap-1"><Heart className="text-accent size-3 fill-current" /> {s.social_score ?? 0}</span>
                   </div>
                 </div>

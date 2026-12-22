@@ -1,3 +1,5 @@
+import { localizeChallenge } from "@/lib/i18n/challenges"
+import { getLocale, getMessages } from "@/lib/i18n/server"
 import { ImageResponse } from "next/og"
 import { createClient } from "@/lib/supabase/server"
 
@@ -9,6 +11,7 @@ export default async function Image({
 }: {
   params: Promise<{ id: string }>
 }) {
+  const t = await getMessages()
   const { id } = await params
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -24,17 +27,17 @@ export default async function Image({
       .eq("id", id)
       .single()
 
-    let challengeTitle = "UX Clash Entry"
+    let challengeTitle = t.entry
     if (submission) {
       const { data: challenge } = await supabase
         .from("uxclash_challenges")
-        .select("title")
+        .select("id, slug, title, scenario, objective, constraints, viewport, type, template_html, template_css, ends_at")
         .eq("id", submission.challenge_id)
         .single()
-      if (challenge) challengeTitle = challenge.title
+      if (challenge) challengeTitle = localizeChallenge(challenge, await getLocale()).title
     }
 
-    const author = submission?.username ?? "Anónimo"
+    const author = submission?.username ?? t.anonymous
     const likes = submission?.social_score ?? 0
 
     return new ImageResponse(
@@ -73,12 +76,12 @@ export default async function Image({
               gap: 32,
             }}
           >
-            <span>por {author}</span>
+            <span>{t.by} {author}</span>
             <span>❤️ {likes}</span>
           </div>
         </div>
       ),
-      { ...size },
+      { ...size, headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     )
   } catch {
     return new Response("", { status: 302, headers: { Location: "/og.png" } })

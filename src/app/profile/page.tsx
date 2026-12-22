@@ -1,3 +1,7 @@
+import { localizeChallenge } from "@/lib/i18n/challenges"
+import { formats } from "@/lib/i18n/locale"
+import { entryCount } from "@/lib/i18n/public"
+import { getLocale, getMessages } from "@/lib/i18n/server"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
@@ -13,7 +17,13 @@ type Submission = Database["public"]["Tables"]["uxclash_submissions"]["Row"]
 
 export const dynamic = "force-dynamic"
 
+export async function generateMetadata() {
+  return { title: (await getMessages()).profile }
+}
+
 export default async function ProfilePage() {
+  const t = await getMessages()
+  const locale = await getLocale()
   const supabase = await createClient()
   const {
     data: { user },
@@ -22,7 +32,7 @@ export default async function ProfilePage() {
   if (!user) redirect("/")
 
   const username =
-    user.user_metadata?.user_name || user.user_metadata?.name || "Anónimo"
+    user.user_metadata?.user_name || user.user_metadata?.name || t.anonymous
   const avatar = user.user_metadata?.avatar_url
 
   const { data } = await supabase
@@ -36,14 +46,14 @@ export default async function ProfilePage() {
 
   // Get challenge titles for each submission
   const challengeIds = [...new Set(submissions.map((s) => s.challenge_id))]
-  let challengeMap = new Map<string, { title: string; slug: string; viewport: string }>()
+  const challengeMap = new Map<string, { title: string; slug: string; viewport: string }>()
   if (challengeIds.length > 0) {
     const { data: challenges } = await supabase
       .from("uxclash_challenges")
-      .select("id, title, slug, viewport")
+      .select("id, slug, title, scenario, objective, constraints, viewport, type, template_html, template_css, ends_at")
       .in("id", challengeIds)
     for (const c of challenges ?? []) {
-      challengeMap.set(c.id, { title: c.title, slug: c.slug, viewport: c.viewport })
+      challengeMap.set(c.id, { title: localizeChallenge(c, locale).title, slug: c.slug, viewport: c.viewport })
     }
   }
 
@@ -59,11 +69,11 @@ export default async function ProfilePage() {
             <div>
               <h1 className="text-xl font-bold">{username}</h1>
               <p className="text-muted-foreground text-sm">
-                {submissions.length} {submissions.length === 1 ? "entry" : "entries"} · <Heart className="text-accent inline size-3.5 fill-current" /> {totalLikes}
+                {entryCount(submissions.length, locale)} · <Heart className="text-accent inline size-3.5 fill-current" /> {totalLikes}
               </p>
             </div>
           </div>
-          <ShareButton url={`/user/${encodeURIComponent(username)}`} title={`${username} en UX Clash`} />
+          <ShareButton url={`/user/${encodeURIComponent(username)}`} title={`${username} ${t.onSite}`} />
         </div>
 
         {/* Submissions */}
@@ -80,10 +90,10 @@ export default async function ProfilePage() {
                   <SubmissionPreview html={s.html} css={s.css ?? ""} viewport={challenge?.viewport} />
                   <div className="p-3">
                     <p className="truncate text-sm font-medium">
-                      {challenge?.title ?? "Reto"}
+                      {challenge?.title ?? t.challenge}
                     </p>
                     <div className="text-muted-foreground mt-1 flex items-center justify-between text-xs">
-                      <span>{new Date(s.created_at).toLocaleDateString("es-ES")}</span>
+                      <span>{new Date(s.created_at).toLocaleDateString(formats[locale])}</span>
                       <span className="flex items-center gap-1"><Heart className="text-accent size-3 fill-current" /> {s.social_score ?? 0}</span>
                     </div>
                   </div>
@@ -94,10 +104,10 @@ export default async function ProfilePage() {
         ) : (
           <div className="border-border rounded-lg border border-dashed p-12 text-center">
             <p className="text-muted-foreground text-sm">
-              Aún no tienes entries. ¡Participa en un reto!
+              {t.noEntries}
             </p>
             <Link href="/challenges" className="text-accent mt-2 inline-flex items-center gap-1 text-sm hover:underline">
-              Ver retos
+              {t.browse}
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>

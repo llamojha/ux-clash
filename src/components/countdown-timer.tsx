@@ -1,5 +1,6 @@
 "use client"
 
+import { useMessages } from "@/lib/i18n/provider"
 import { useState, useEffect, useCallback } from "react"
 import { Timer } from "lucide-react"
 
@@ -17,6 +18,7 @@ function formatRemaining(ms: number) {
 }
 
 export function CountdownTimer({ endsAt }: { endsAt: string }) {
+  const t = useMessages()
   const calc = useCallback(
     () => formatRemaining(new Date(endsAt).getTime() - Date.now()),
     [endsAt],
@@ -25,9 +27,12 @@ export function CountdownTimer({ endsAt }: { endsAt: string }) {
   const [remaining, setRemaining] = useState<string | null>(null)
 
   useEffect(() => {
-    setRemaining(calc())
+    const initial = setTimeout(() => setRemaining(calc()), 0)
     const id = setInterval(() => setRemaining(calc()), 1000)
-    return () => clearInterval(id)
+    return () => {
+      clearTimeout(initial)
+      clearInterval(id)
+    }
   }, [calc])
 
   if (remaining === null) {
@@ -41,14 +46,14 @@ export function CountdownTimer({ endsAt }: { endsAt: string }) {
 
   if (!remaining) {
     return (
-      <span className="text-destructive text-sm font-medium">Finalizado</span>
+      <span className="text-destructive text-sm font-medium">{t.ended}</span>
     )
   }
 
   return (
     <span className="text-accent inline-flex items-center gap-1 font-mono text-sm font-semibold">
       <Timer className="size-3.5" aria-hidden="true" />
-      <span className="sr-only">Termina en </span>
+      <span className="sr-only">{t.endsIn} </span>
       {remaining}
     </span>
   )
