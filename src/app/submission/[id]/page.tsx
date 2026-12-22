@@ -155,7 +155,7 @@ export default async function SubmissionPage({
               url={`/submission/${submission.id}`}
               title={
                 challenge
-                  ? `"${challenge.title}" ${t.by} ${submission.username ?? t.anonymous}`
+                  ? `${challenge.original ? `(${t.original}) ` : ""}"${challenge.title}" ${t.by} ${submission.username ?? t.anonymous}`
                   : t.entry
               }
             />

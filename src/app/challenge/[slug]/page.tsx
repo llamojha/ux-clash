@@ -120,7 +120,7 @@ export default async function ChallengePage({
 
         <ShareButton
           url={`/challenge/${challenge.slug}`}
-          title={copy.title}
+          title={copy.original ? `(${t.original}) ${copy.title}` : copy.title}
         />
       </div>
 

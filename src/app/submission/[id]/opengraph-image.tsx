@@ -1,3 +1,4 @@
+import { OgChallengeTitle } from "@/components/og-challenge-title"
 import { localizeChallenge } from "@/lib/i18n/challenges"
 import { getLocale, getMessages } from "@/lib/i18n/server"
 import { ImageResponse } from "next/og"
@@ -27,14 +28,14 @@ export default async function Image({
       .eq("id", id)
       .single()
 
-    let challengeTitle = t.entry
+    let copy = { title: t.entry, original: false }
     if (submission) {
       const { data: challenge } = await supabase
         .from("uxclash_challenges")
         .select("id, slug, title, scenario, objective, constraints, viewport, type, template_html, template_css, ends_at")
         .eq("id", submission.challenge_id)
         .single()
-      if (challenge) challengeTitle = localizeChallenge(challenge, await getLocale()).title
+      if (challenge) copy = localizeChallenge(challenge, await getLocale())
     }
 
     const author = submission?.username ?? t.anonymous
@@ -57,16 +58,7 @@ export default async function Image({
           <div style={{ fontSize: 28, color: "#a1a1aa", display: "flex" }}>
             ⚡ UX Clash
           </div>
-          <div
-            style={{
-              fontSize: 56,
-              fontWeight: 700,
-              marginTop: 24,
-              display: "flex",
-            }}
-          >
-            {challengeTitle.length > 60 ? challengeTitle.slice(0, 57) + "…" : challengeTitle}
-          </div>
+          <OgChallengeTitle title={copy.title} label={copy.original ? t.original : undefined} />
           <div
             style={{
               fontSize: 28,

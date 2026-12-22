@@ -1,3 +1,4 @@
+import { OgChallengeTitle } from "@/components/og-challenge-title"
 import { localizeChallenge } from "@/lib/i18n/challenges"
 import { getLocale, getMessages } from "@/lib/i18n/server"
 import { ImageResponse } from "next/og"
@@ -26,6 +27,7 @@ export default async function Image({
       return new Response("", { status: 302, headers: { Location: "/og.png" } })
     }
 
+    const copy = localizeChallenge(challenge, await getLocale())
     const typeBadge = challenge.type === "daily" ? t.daily : t.weekly
     const viewportBadge =
       challenge.viewport === "mobile"
@@ -51,16 +53,7 @@ export default async function Image({
           <div style={{ fontSize: 28, color: "#a1a1aa", display: "flex" }}>
             ⚡ UX Clash
           </div>
-          <div
-            style={{
-              fontSize: 56,
-              fontWeight: 700,
-              marginTop: 24,
-              display: "flex",
-            }}
-          >
-            {localizeChallenge(challenge, await getLocale()).title}
-          </div>
+          <OgChallengeTitle title={copy.title} label={copy.original ? t.original : undefined} />
           <div
             style={{
               fontSize: 28,

@@ -3,6 +3,9 @@ import { act, createElement as h } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import SubmissionPage from "@/app/submission/[id]/page"
+import ChallengePage from "@/app/challenge/[slug]/page"
+import ChallengeImage from "@/app/challenge/[slug]/opengraph-image"
+import SubmissionImage from "@/app/submission/[id]/opengraph-image"
 import ProfilePage from "@/app/profile/page"
 import UserPage from "@/app/user/[username]/page"
 import { expect, it, vi } from "vitest"
@@ -18,11 +21,18 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => 
 vi.mock("@/components/user-menu", () => ({ UserMenu: () => "GitHub" }))
 vi.mock("@/components/theme-toggle", () => ({ ThemeToggle: () => null }))
 vi.mock("@/components/like-button", () => ({ LikeButton: () => null }))
-vi.mock("@/components/share-button", () => ({ ShareButton: () => null }))
+vi.mock("@/components/challenge-submissions", () => ({ ChallengeSubmissions: () => null }))
+vi.mock("next/og", () => ({
+  ImageResponse: class extends Response {
+    constructor(content: React.ReactElement) {
+      super(renderToStaticMarkup(content))
+    }
+  },
+}))
 vi.mock("@/components/submission-preview", () => ({ SubmissionPreview: () => null }))
 vi.mock("@/lib/srcdoc", () => ({ buildSrcdoc: () => "" }))
 
-const fixture = vi.hoisted(() => ({ locale: "en", changed: false, signedIn: false }))
+const fixture = vi.hoisted(() => ({ locale: "en", changed: false, signedIn: false, title: "" }))
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: fixture.locale }) }),
 }))
@@ -34,6 +44,7 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: { getUser: () => ({ data: { user: fixture.signedIn ? { id: "owner" } : null } }) },
     from(table: string) {
       const challenge = { ...travel.source, id: entry.challenge_id,
+        title: fixture.title || travel.source.title,
         objective: fixture.changed ? "Cambio" : travel.source.objective }
       const data = table === "uxclash_challenges" ? challenge : entry
       return {
@@ -48,6 +59,46 @@ vi.mock("@/lib/supabase/server", () => ({
 }))
 
 for (const locale of ["en", "es"] as const) {
+  for (const revision of ["matching", "changed", "long"]) {
+    it(`shares the correct title and label in ${locale} for ${revision} content`, async () => {
+      const long = revision === "long" ? "Navegación ".repeat(12).trim() : ""
+      Object.assign(fixture, { locale, changed: revision === "changed", signedIn: false, title: long })
+      const fallback = revision !== "matching"
+      const title = long || (fallback || locale === "es" ? travel.source.title : travel.en.title)
+      const label = locale === "en" ? "Original text" : "Texto original"
+      const by = locale === "en" ? "by" : "por"
+      const prefix = fallback ? `(${label}) ` : ""
+      const challenge = { params: Promise.resolve({ slug: travel.source.slug }) }
+      const submission = { params: Promise.resolve({ id: entry.id }) }
+      const share = vi.fn()
+      vi.stubGlobal("navigator", { share })
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+      const host = document.createElement("div")
+      const root = createRoot(host)
+      try {
+        for (const [image, page, path, nativeTitle] of [
+          [await ChallengeImage(challenge), await ChallengePage(challenge), `/challenge/${travel.source.slug}`, title],
+          [await SubmissionImage(submission), await SubmissionPage(submission), `/submission/${entry.id}`, `"${title}" ${by} ${entry.username}`],
+        ] as const) {
+          const card = document.createElement("div")
+          card.innerHTML = await image.text()
+          expect.soft(card.textContent, path).toContain(long ? title.slice(0, 57) + "…" : title)
+          expect.soft(card.textContent?.match(/Original text|Texto original/g) ?? [], path)
+            .toEqual(fallback ? [label] : [])
+          if (path.startsWith("/submission")) expect(card.textContent).toContain(`${by} ${entry.username}`)
+          await act(() => root.render(h(LocaleProvider, { locale, children: page })))
+          await act(async () => { host.querySelector<HTMLButtonElement>(`button[aria-label="${messages[locale].share}"]`)!.click() })
+          expect.soft(share.mock.calls, path).toEqual([[{ title: prefix + nativeTitle, url: location.origin + path }]])
+          share.mockClear()
+        }
+      } finally {
+        act(() => root.unmount())
+        fixture.title = ""
+        vi.unstubAllGlobals()
+      }
+    })
+  }
+
   for (const changed of [true, false]) {
     it(`labels only fallback titles in ${locale} (changed=${changed})`, async () => {
       Object.assign(fixture, { locale, changed, signedIn: false })
