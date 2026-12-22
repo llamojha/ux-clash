@@ -33,6 +33,7 @@ type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
 /** Class mode: submit goes to the room (no login), drafts are keyed by room code. */
 export interface EditorRoom {
   code: string
+  blocked?: boolean
   snapshot: RoomChallenge
   /** The player's already-submitted design, used when there is no local draft. */
   initial: { html: string; css: string } | null
@@ -62,13 +63,16 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
   // In a room the deadline must flip the UI by itself, not only on the next poll.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!room) return
+    if (!room?.code) return
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
-  }, [room])
+  }, [room?.code])
+  const deadline = Date.parse(challenge.ends_at ?? "")
   const ended = room
-    ? challenge.ends_at != null && Date.parse(challenge.ends_at) <= now
+    ? !(deadline > now)
     : isChallengeEnded(challenge.ends_at)
+  const blocked = ended || !!room?.blocked
+  if (blocked && confirmOpen) setConfirmOpen(false)
   const codeRef = useRef(code)
 
   const [isDragging, setIsDragging] = useState(false)
@@ -170,6 +174,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
 
   const doSubmit = useCallback(async () => {
     setConfirmOpen(false)
+    if (room && (blocked || deadline <= Date.now())) return
     const { html, css } = codeRef.current
 
     setError(null)
@@ -226,10 +231,10 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
     } finally {
       setSubmitting(false)
     }
-  }, [challenge.id, draftKey, room, labels, t])
+  }, [challenge.id, draftKey, room, labels, t, blocked, deadline])
 
   const handleSubmit = useCallback(async () => {
-    if (ended) return
+    if (blocked || (room && deadline <= Date.now())) return
 
     if (!room) {
       const supabase = createClient()
@@ -252,7 +257,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
     }
 
     setConfirmOpen(true)
-  }, [ended, room, t])
+  }, [blocked, deadline, room, t])
 
   // Ctrl/Cmd+S only saves the draft (never submits).
   useEffect(() => {
@@ -319,7 +324,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
             size="sm"
             className="hidden shrink-0 md:inline-flex"
             onClick={handleSubmit}
-            disabled={submitting || submitted || ended}
+            disabled={submitting || submitted || blocked}
           >
             {buttonLabel}
           </Button>
@@ -420,7 +425,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
         <Button
           className="ml-auto"
           onClick={handleSubmit}
-          disabled={submitting || submitted || ended}
+          disabled={submitting || submitted || blocked}
         >
           {buttonLabel}
         </Button>
@@ -453,7 +458,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction disabled={ended || submitting} onClick={doSubmit}>{t.send}</AlertDialogAction>
+            <AlertDialogAction disabled={blocked || submitting} onClick={doSubmit}>{t.send}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

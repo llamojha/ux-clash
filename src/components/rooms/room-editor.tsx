@@ -14,7 +14,7 @@ function viewportOf(v: string): Challenge["viewport"] {
 }
 
 /** The editor for a seated player while the room is open. Deadline = server submit_until. */
-export function RoomEditor({ room, skewMs }: { room: RoomView; skewMs: number }) {
+export function RoomEditor({ room, skewMs, blocked }: { room: RoomView; skewMs: number; blocked?: boolean }) {
   const c = room.challenge
   const endsAt = room.submit_until ? new Date(Date.parse(room.submit_until) - skewMs).toISOString() : null
   const challenge: Challenge = {
@@ -34,5 +34,5 @@ export function RoomEditor({ room, skewMs }: { room: RoomView; skewMs: number })
     created_at: room.starts_at ?? room.now,
   }
   const initial = room.my_submission ? { html: room.my_submission.html, css: room.my_submission.css } : null
-  return <EditorArena challenge={challenge} room={{ code: room.code, initial, snapshot: c }} />
+  return <EditorArena challenge={challenge} room={{ code: room.code, initial, snapshot: c, blocked }} />
 }

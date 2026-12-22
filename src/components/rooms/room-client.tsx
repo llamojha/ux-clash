@@ -52,7 +52,7 @@ export function RoomClient({ code }: { code: string }) {
       <>
         <div aria-live="polite" role="status" className="sr-only">{t[room.phase]}</div>
         {banner && <div className="px-4 pt-2">{banner}</div>}
-        <RoomEditor room={room} skewMs={skewMs} />
+        <RoomEditor room={room} skewMs={skewMs} blocked={!!error} />
       </>
     )
   }
@@ -92,7 +92,7 @@ export function RoomClient({ code }: { code: string }) {
     )
   } else {
     // seat in voting / closed ("open" returned earlier with the editor)
-    body = <RoomGallery room={room} skewMs={skewMs} refresh={refresh} />
+    body = <RoomGallery room={room} skewMs={skewMs} refresh={refresh} blocked={!!error} />
   }
 
   return (

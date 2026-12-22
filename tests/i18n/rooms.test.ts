@@ -219,10 +219,92 @@ it("denies anonymous public submissions and likes before any database access", a
   expect(fetcher).not.toHaveBeenCalled()
 })
 
-it("keeps roles separate and hides live tallies while switching languages during voting", async () => {
+function votingRoom(): RoomView {
   const mine = { id: "1", nickname: "Ana", updated_at: room.now, voted: false, mine: true, votes: null, rank: null }
   const other = { ...mine, mine: false, nickname: "Bea", id: "2" }
   const submissions = [mine, other]
+  return {
+    ...room, phase: "voting", submissions, seat_count: 2,
+    seats: submissions.map(({ id, nickname }) => ({ id, nickname, submitted: true })),
+    my_submission: { ...draft, updated_at: room.now },
+    starts_at: new Date(Date.now() - 600000).toISOString(), submit_until: room.now,
+    voting_until: new Date(Date.now() + 120000).toISOString(),
+  }
+}
+
+for (const locale of ["en", "es"] as const) {
+  for (const phase of ["open", "voting"] as const) {
+    it.each([null, undefined, "invalid", "2099-02-30T00:00:00Z"])(
+      locale + " " + phase + " blocks invalid deadlines (%s) on load and after polling", async invalid => {
+        const view = phase === "open" ? room : votingRoom()
+        const field = phase === "open" ? "submit_until" : "voting_until"
+        const end = new Date(Date.now() + 10000).toISOString()
+        let deadline: string | null | undefined = invalid
+        const writes: string[] = []
+        vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+          if (init?.method === "POST") {
+            writes.push(path)
+            return Response.json({ ok: true, voted: true, updated_at: new Date().toISOString() })
+          }
+          if (path.endsWith("/gallery")) return Response.json({
+            phase, submissions: view.submissions.map(s => ({ ...s, ...draft })),
+          })
+          return Response.json({ ...view, now: new Date().toISOString(), [field]: deadline })
+        })
+        const t = roomMessages[locale]
+        const controls = () => [...el.querySelectorAll("button")].filter(b =>
+          phase === "open" ? b.textContent === t.sendDesign : b.hasAttribute("aria-pressed"))
+        const confirm = () => document.querySelector<HTMLButtonElement>('[data-slot="alert-dialog-action"]')
+        const tick = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+        async function recover() {
+          expect(el.querySelector("[role=alert]")?.textContent).toContain(t.errors.malformed)
+          const retry = locale === "en" ? "Try again" : "Intentar de nuevo"
+          deadline = end
+          await act(async () => [...el.querySelectorAll("button")].find(b => b.textContent === retry)!.click())
+          expect(el.textContent).not.toContain(t.errors.malformed)
+          expect(controls()).toHaveLength(phase === "open" ? 2 : 1)
+          expect(controls().every(b => !b.disabled)).toBe(true)
+        }
+        await render(h(RoomClient, { code: room.code }), locale)
+        expect(controls().filter(b => !b.disabled)).toHaveLength(0)
+        await recover()
+        const buttons = controls()
+        if (phase === "open") {
+          act(() => el.querySelector<HTMLButtonElement>("#edit")!.click())
+          await act(async () => buttons[0].click())
+          expect(confirm()).toBeTruthy()
+        }
+        deadline = invalid
+        await tick(3000)
+        expect(controls().every(b => b.disabled)).toBe(true)
+        await act(async () => buttons.forEach(b => b.click()))
+        expect(confirm()).toBeNull()
+        await recover()
+        expect(confirm()).toBeNull()
+        if (phase === "open") {
+          expect(el.querySelector("#edit")?.textContent).toBe(draft.html)
+          expect(JSON.parse(localStorage.getItem("uxclash:room:ABC234")!)).toEqual(draft)
+        }
+        expect(writes).toEqual([])
+        if (invalid === null) {
+          await act(async () => buttons.at(-1)!.click())
+          if (phase === "open") await act(async () => confirm()!.click())
+          await tick(3000)
+          expect(writes).toEqual(["/api/rooms/ABC234/" + (phase === "open" ? "submit" : "vote")])
+          return
+        }
+        await tick(7000)
+        expect(buttons.every(b => b.disabled)).toBe(true)
+        await act(async () => buttons.forEach(b => b.click()))
+        expect(confirm()).toBeNull()
+        expect(writes).toEqual([])
+      })
+  }
+}
+
+it("keeps roles separate and hides live tallies while switching languages during voting", async () => {
+  const voting = votingRoom()
+  const { submissions } = voting
   const gallery = submissions.map(s => ({ ...s, ...draft, votes: 47 }))
   let view: RoomView = { ...room, phase: "lobby", role: "none", me: null }
   const fetcher = vi.fn(async (path: string) => Response.json(path.endsWith("/gallery")
@@ -233,7 +315,10 @@ it("keeps roles separate and hides live tallies while switching languages during
   await render(client)
   expect(el.querySelector("#nickname")).toBeTruthy()
   expect(el.textContent).not.toMatch(/GitHub|Start|Bea/)
-  view = { ...room, phase: "voting", submissions }
+  view = { ...room, submit_until: new Date(Date.now() + 600000).toISOString() }
+  await tick()
+  expect(el.querySelector("#edit")).toBeTruthy()
+  view = voting
   await tick()
   expect(el.querySelector('[aria-label="Vote for Bea"]')).toBeTruthy()
   expect(el.querySelector('[aria-label="Vote for Ana"]')).toBeNull()

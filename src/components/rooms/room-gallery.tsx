@@ -55,8 +55,8 @@ function Card({ s, viewport, rank, vote, className, showVotes }: { s: Merged; vi
 
 /** Gallery for voting (seats), live results (host) and the final ranking (closed). */
 export function RoomGallery({
-  room, skewMs, refresh,
-}: { room: RoomView; skewMs: number; refresh: () => Promise<void> }) {
+  room, skewMs, refresh, blocked,
+}: { room: RoomView; skewMs: number; refresh: () => Promise<void>; blocked?: boolean }) {
   const t = roomMessages[useLocale()]
   const [voteError, setVoteError] = useState<RoomError | null>(null)
   const isSeat = room.role === "seat"
@@ -70,7 +70,8 @@ export function RoomGallery({
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [room.phase])
-  const votingOpen = room.phase === "voting" && !(room.voting_until && Date.parse(room.voting_until) - skewMs <= now)
+  const deadline = Date.parse(room.voting_until ?? "") - skewMs
+  const votingOpen = room.phase === "voting" && deadline > now
 
   const meta = new Map<string, RoomSubmissionMeta>(room.submissions.map((m) => [m.id, m]))
   const merged: Merged[] = (items ?? []).map((g) => {
@@ -82,7 +83,7 @@ export function RoomGallery({
   const vp = viewportOf(room.challenge.viewport)
 
   async function onVote(s: Merged) {
-    if (busy) return
+    if (busy || blocked || !votingOpen || deadline <= Date.now()) return
     setVoteError(null)
     setBusy(s.id)
     setOverride((o) => ({ ...o, [s.id]: !s.voted }))
@@ -147,7 +148,7 @@ export function RoomGallery({
             viewport={vp}
             showVotes={closed || (!isSeat && room.phase === "voting")}
             rank={closed ? s.rank ?? undefined : undefined}
-            vote={isSeat && room.phase === "voting" ? { busy: busy === s.id, onVote: () => onVote(s), open: votingOpen } : undefined}
+            vote={isSeat && room.phase === "voting" ? { busy: busy === s.id, onVote: () => onVote(s), open: votingOpen && !blocked } : undefined}
           />
         ))}
       </ul>
