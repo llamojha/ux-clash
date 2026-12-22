@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useMemo } from "react"
 import { buildSrcdoc } from "@/lib/srcdoc"
 import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog"
 import { XIcon, Monitor, Smartphone } from "lucide-react"
@@ -14,7 +14,8 @@ export function SubmissionPreview({ html, css, viewport = "desktop" }: { html: s
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<"mobile" | "desktop">(viewport === "mobile" ? "mobile" : "desktop")
   const size = viewport === "mobile" ? IFRAME_SIZE.mobile : IFRAME_SIZE.desktop
-  const doc = buildSrcdoc(html, css)
+  // Memoised: every call builds a fresh nonce, and a changed srcDoc would reload the iframe on each render.
+  const doc = useMemo(() => buildSrcdoc(html, css), [html, css])
   const thumbRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   const [loaded, setLoaded] = useState(false)

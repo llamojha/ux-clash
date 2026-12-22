@@ -82,6 +82,7 @@ export function PreviewPanel({
         >
           <iframe
             srcDoc={debouncedDoc}
+            suppressHydrationWarning /* nonce differs between SSR and client; the document is self-consistent */
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             className="block border-0 bg-white"
