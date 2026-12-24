@@ -334,9 +334,13 @@ async function runJourney(hostLang, vp) {
     await A.page.getByRole("button", { name: /Remove vote for Ben/ }).waitFor()
     check("voting switch keeps vote state and does not repost", A.votePosts === votesBefore && A.page.url().endsWith(`/clase/${code}`))
     await leak(A, "switching mid-voting")
-    await A.page.goBack()
-    check("back navigation leaves the room after a language switch", await A.page.waitForURL((u) => !u.pathname.endsWith(code), { timeout: 5000 }).then(() => true, () => false), A.page.url())
-    await A.page.goForward()
+    // Top-level history only: preview iframes add joint-history entries of their own (pre-existing,
+    // see guest-i18n.md), so the Navigation API is used instead of page.goBack().
+    const entries = () => A.page.evaluate(() => navigation.entries().map((e) => new URL(e.url).pathname))
+    check("language switches add no history entries", JSON.stringify(await entries()) === JSON.stringify(["/", `/clase/${code}`]), JSON.stringify(await entries()))
+    await A.page.evaluate(() => navigation.back().finished)
+    check("back leaves the room after language switches", await A.page.waitForURL((u) => u.pathname === "/", { timeout: 5000 }).then(() => true, () => false), A.page.url())
+    await A.page.evaluate(() => navigation.forward().finished)
     await A.page.getByRole("button", { name: /Remove vote for Ben/ }).waitFor({ timeout: 15000 })
     check("forward returns to the seat with vote intact", true)
     await B.page.getByRole("button", { name: new RegExp(`${RM.en.for} Ana`) }).click()
@@ -514,7 +518,7 @@ async function publicChecks(vp) {
         const lang = await X.page.evaluate(() => document.documentElement.lang)
         check(`${locale} ${route}: status ${res.status()} (<500) and lang ${lang}`, res.status() < 500 && lang === locale)
       }
-      check(`${locale}: signed-out visit to /profile leaves the page`, !X.page.url().endsWith("/profile"), X.page.url())
+      check(`${locale}: signed-out visit to /profile leaves the page`, await X.page.waitForURL((u) => u.pathname !== "/profile", { timeout: 8000 }).then(() => true, () => false), X.page.url())
       check(`${locale}: no hydration warnings on public routes`, hydration(X).length === 0, hydration(X).join(" | "))
       const sub = "00000000-0000-4000-8000-000000000001"
       const like = await api(X, "POST", "/api/likes", { submission_id: sub })
