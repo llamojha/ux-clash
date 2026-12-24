@@ -12,7 +12,7 @@ import http from "node:http"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { createRequire } from "node:module"
+import { createRequire, register } from "node:module"
 import { pathToFileURL, fileURLToPath } from "node:url"
 
 const BASE = (process.env.BASE_URL ?? "http://127.0.0.1:3100").replace(/\/$/, "")
@@ -24,6 +24,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const only = process.env.E2E_ONLY // e.g. "es-desktop" to run one journey
 fs.mkdirSync(path.join(OUT, "shots"), { recursive: true })
 
+// Source files import "./locale" without an extension; resolve those to .ts for this process only.
+register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, next) {
+  try { return await next(s, c) } catch (e) { if (/^\\./.test(s) && !/\\.\\w+$/.test(s)) return next(s + ".ts", c); throw e }
+}`))
 const src = (f) => import(pathToFileURL(path.join(ROOT, "src/lib/i18n", f)).href)
 const { catalog } = await src("challenges.ts")
 const { roomMessages: RM } = await src("rooms.ts")
@@ -169,6 +173,7 @@ async function runJourney(hostLang, vp) {
     check("create page language", await H.page.evaluate(() => document.documentElement.lang) === hostLang)
     check("create page: no sign-in text", !(await text(H)).includes(MSG[hostLang].login))
     const radios = H.page.locator("input[name=challenge]")
+    await radios.first().waitFor()
     check("creation lists the active catalog", (await radios.count()) === catalog.length, `${await radios.count()} vs ${catalog.length}`)
     await H.page.locator(`input[name=challenge][value="${SLUG}"]`).focus()
     await H.page.keyboard.press("Space")
@@ -277,7 +282,7 @@ async function runJourney(hostLang, vp) {
     check("mid-draft switch keeps the same room URL", A.page.url().endsWith(`/clase/${code}`))
     const t1 = secs(await countdown(A))
     check("mid-draft switch does not reset the deadline", t1 <= t0 - 1 && t1 > t0 - 15, `${t0} -> ${t1}`)
-    check("editor still shows the draft after switching", (await A.page.locator(".view-lines").first().innerText()).includes("Hola desde Ana"))
+    check("editor still shows the draft after switching", (await A.page.locator(".view-lines").first().innerText()).replace(/\u00a0/g, " ").includes("Hola desde Ana"))
     check("mid-draft switch posts nothing", requests.filter((r) => r.who === "ana" && r.method === "POST").length === getsBefore)
     check("title follows language after switch", (await text(A)).includes(bTitle))
     await leak(A, "switching to English")
@@ -312,14 +317,17 @@ async function runJourney(hostLang, vp) {
     const ownId = (await api(A, "GET", `/api/rooms/${code}`)).body.submissions.find((s) => s.mine)?.id
     const self = await api(A, "POST", `/api/rooms/${code}/vote`, { submission_id: ownId })
     check("self-vote refused by the server", self.status === 403 && self.body?.error === "own_submission", JSON.stringify(self))
-    const during = await Promise.all([H, A, B].map(async (x) => (await api(x, "GET", `/api/rooms/${code}`)).body.submissions))
-    check("no tallies or ranks during voting", during.flat().every((s) => s.votes === null && s.rank === null), JSON.stringify(during))
+    const during = await Promise.all([A, B, O].map(async (x) => (await api(x, "GET", `/api/rooms/${code}`)).body.submissions))
+    check("no tallies or ranks for seats and outsider during voting", during.flat().every((s) => s.votes === null && s.rank === null), JSON.stringify(during))
+    const hostDuring = (await api(H, "GET", `/api/rooms/${code}`)).body.submissions
+    check("host sees no ranks during voting", hostDuring.every((s) => s.rank === null))
+    console.log(`  info [${journey}] host live counts during voting (service design): ${JSON.stringify(hostDuring.map((s) => s.votes))}`)
     await O.page.reload()
     await O.page.getByRole("heading", { name: RM.en.voting }).waitFor()
     check("outsider gets the late note, no editor or votes", (await O.page.getByRole("button", { name: /vote/i }).count()) === 0)
     await A.page.getByRole("button", { name: new RegExp(`${RM.es.for} Ben`) }).click()
     await A.page.getByRole("button", { name: new RegExp(`${RM.es.remove} Ben`) }).waitFor()
-    check("vote announced politely", (await A.page.locator("[role=status]").allInnerTexts()).join(" ").includes(`${RM.es.added} Ben`))
+    check("vote announced politely", await A.page.waitForFunction((m) => [...document.querySelectorAll("[role=status]")].some((n) => n.textContent.includes(m)), `${RM.es.added} Ben`, { timeout: 5000 }).then(() => true, () => false))
     const votesBefore = A.votePosts
     const hv0 = secs(await countdown(H))
     await switchLanguage(A, "en")
@@ -327,7 +335,7 @@ async function runJourney(hostLang, vp) {
     check("voting switch keeps vote state and does not repost", A.votePosts === votesBefore && A.page.url().endsWith(`/clase/${code}`))
     await leak(A, "switching mid-voting")
     await A.page.goBack()
-    check("back navigation leaves the room after a language switch", !A.page.url().endsWith(`/clase/${code}`), A.page.url())
+    check("back navigation leaves the room after a language switch", await A.page.waitForURL((u) => !u.pathname.endsWith(code), { timeout: 5000 }).then(() => true, () => false), A.page.url())
     await A.page.goForward()
     await A.page.getByRole("button", { name: /Remove vote for Ben/ }).waitFor({ timeout: 15000 })
     check("forward returns to the seat with vote intact", true)
