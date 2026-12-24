@@ -64,17 +64,17 @@ function submissions(value: unknown, content: boolean) {
 
 // Both stores return timestamps with a zone. Date.parse alone accepts bare
 // numbers and silently rolls impossible dates like February 30 into March.
-function deadline(value: unknown, active: boolean) {
-  if (value === null) return !active
+function stamp(value: unknown) {
   if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) || !date(value)) return false
   const day = value.slice(0, 10)
   return new Date(day).toISOString().startsWith(day)
 }
+const deadline = (value: unknown, active: boolean) => value === null ? !active : stamp(value)
 
 function view(v: unknown, code: string): v is RoomView {
   if (!record(v) || v.code !== code || !phase(v.phase)) return false
   const { challenge: c, me, my_submission: mine } = v
-  return date(v.now) && date(v.expires_at) && typeof v.locked === "boolean" &&
+  return stamp(v.now) && date(v.expires_at) && typeof v.locked === "boolean" &&
     (v.starts_at === null || date(v.starts_at)) &&
     deadline(v.submit_until, v.phase === "open") && deadline(v.voting_until, v.phase === "voting") &&
     [v.duration_seconds, v.voting_seconds, v.max_seats, v.seat_count].every(count) &&

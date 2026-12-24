@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { RefreshCw, ThumbsUp } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { RankBadge, isPodium } from "@/components/rank-badge"
@@ -56,7 +56,7 @@ function Card({ s, viewport, rank, vote, className, showVotes }: { s: Merged; vi
 /** Gallery for voting (seats), live results (host) and the final ranking (closed). */
 export function RoomGallery({
   room, skewMs, refresh, blocked,
-}: { room: RoomView; skewMs: number; refresh: () => Promise<void>; blocked?: boolean }) {
+}: { room: RoomView; skewMs: number; refresh: () => Promise<boolean>; blocked?: boolean }) {
   const t = roomMessages[useLocale()]
   const [voteError, setVoteError] = useState<RoomError | null>(null)
   const isSeat = room.role === "seat"
@@ -64,6 +64,14 @@ export function RoomGallery({
   const [override, setOverride] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [live, setLive] = useState<{ voted: boolean; nickname: string } | null>(null)
+  // Confirmed votes whose follow-up read failed: kept until a newer poll arrives.
+  const held = useRef(new Set<string>())
+  useEffect(() => {
+    if (!held.current.size) return
+    const ids = [...held.current]
+    held.current.clear()
+    setOverride((o) => Object.fromEntries(Object.entries(o).filter(([id]) => !ids.includes(id))))
+  }, [room])
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (room.phase !== "voting") return
@@ -87,15 +95,18 @@ export function RoomGallery({
     setVoteError(null)
     setBusy(s.id)
     setOverride((o) => ({ ...o, [s.id]: !s.voted }))
+    let keep = false
     try {
       const r = await roomsApi.vote(room.code, s.id)
       setOverride((o) => ({ ...o, [s.id]: r.voted }))
       setLive({ voted: r.voted, nickname: s.nickname })
-      await refresh()
+      keep = true
+      if (await refresh()) keep = false
+      else held.current.add(s.id)
     } catch (e) {
       setVoteError(roomError(e))
     } finally {
-      setOverride((o) => {
+      if (!keep) setOverride((o) => {
         const { [s.id]: _drop, ...rest } = o
         void _drop
         return rest

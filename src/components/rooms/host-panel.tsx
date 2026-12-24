@@ -17,7 +17,7 @@ import { roomError, type RoomError, type RoomView } from "./types"
 
 export function HostPanel({
   room, skewMs, refresh, children,
-}: { room: RoomView; skewMs: number; refresh: () => Promise<void>; children?: React.ReactNode }) {
+}: { room: RoomView; skewMs: number; refresh: () => Promise<boolean>; children?: React.ReactNode }) {
   const t = roomMessages[useLocale()]
   const labels = useMessages()
   const [error, setError] = useState<RoomError | null>(null)

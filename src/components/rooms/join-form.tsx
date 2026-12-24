@@ -9,7 +9,7 @@ import { roomMessages } from "@/lib/i18n/rooms"
 import { RoomAlert } from "./room-alert"
 import { roomError, type RoomError } from "./types"
 
-export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Promise<void> }) {
+export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Promise<unknown> }) {
   const t = roomMessages[useLocale()]
   const [nickname, setNickname] = useState("")
   const [busy, setBusy] = useState(false)

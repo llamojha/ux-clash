@@ -43,7 +43,7 @@ async function advance(ms: number) {
 it("offers close only in phases accepted by the phase endpoint", () => {
   for (const phase of ["lobby", "open", "voting", "closed"] as const) {
     act(() => root.render(createElement(HostPanel, {
-      room: { ...room, phase, role: "host" }, skewMs: 0, refresh: async () => {},
+      room: { ...room, phase, role: "host" }, skewMs: 0, refresh: async () => true,
     })))
     expect(container.textContent?.includes("Cerrar clase"), phase).toBe(phase === "open" || phase === "voting")
     if (phase === "lobby") expect(container.textContent).toContain("Empezar")
@@ -134,4 +134,18 @@ it("stops automatic polling on a malformed room", async () => {
   await advance(60000)
   expect(container.textContent).toBe("/malformed")
   expect(get).toHaveBeenCalledTimes(1)
+})
+
+it("does not let a visible tab bypass Retry-After", async () => {
+  const get = vi.spyOn(roomsApi, "get").mockRejectedValue(new RoomError("rate_limited", 429, "rate_limited", undefined, 30))
+  await act(async () => root.render(createElement(Poll)))
+  expect(get).toHaveBeenCalledTimes(1)
+  await advance(1000)
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+  expect(get).toHaveBeenCalledTimes(1)
+  await advance(29000)
+  expect(get).toHaveBeenCalledTimes(2)
+  await advance(1000)
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+  expect(get).toHaveBeenCalledTimes(2)
 })

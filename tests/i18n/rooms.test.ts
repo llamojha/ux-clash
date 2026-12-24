@@ -337,3 +337,71 @@ it("keeps roles separate and hides live tallies while switching languages during
   expect(el.querySelector("#nickname")).toBeNull()
   expect(el.textContent).not.toContain("GitHub")
 })
+
+for (const locale of ["en", "es"] as const) {
+  for (const failedRefresh of [false, true]) {
+    it(`${locale} keeps a recorded vote when an older poll answers late (failed refresh: ${failedRefresh})`, async () => {
+      const view = votingRoom()
+      let serverVoted = false
+      let reads = 0
+      let release: (() => void) | undefined
+      let fail = false
+      vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          serverVoted = !serverVoted
+          fail = failedRefresh
+          return Response.json({ ok: true, voted: serverVoted })
+        }
+        if (path.endsWith("/gallery")) return Response.json({
+          phase: "voting", submissions: view.submissions.map(s => ({ ...s, ...draft })),
+        })
+        reads++
+        if (fail) throw Error("down")
+        const body = { ...view, now: new Date().toISOString(),
+          submissions: view.submissions.map(s => s.mine ? s : { ...s, voted: serverVoted }) }
+        if (reads === 2) return new Promise<Response>(res => { release = () => res(Response.json(body)) })
+        return Response.json(body)
+      })
+      const t = roomMessages[locale]
+      const vote = () => [...el.querySelectorAll("button")].find(b => b.hasAttribute("aria-pressed"))!
+      await render(h(RoomClient, { code: room.code }), locale)
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(release).toBeTruthy()
+      expect(vote().getAttribute("aria-pressed")).toBe("false")
+      const stale = release!
+      await act(async () => vote().click())
+      expect(serverVoted).toBe(true)
+      await act(async () => { stale() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(vote().getAttribute("aria-pressed"), t.voted).toBe("true")
+      expect(vote().textContent).toContain(t.voted)
+    })
+  }
+
+  for (const phase of ["open", "voting"] as const) {
+    it.each(["0", "2099-02-30T00:00:00Z", "2026-01-01"])(
+      `${locale} ${phase} fails closed on a malformed server time (%s)`, async bad => {
+        const view = phase === "open" ? room : votingRoom()
+        const field = phase === "open" ? "submit_until" : "voting_until"
+        let now: string | undefined = bad
+        const writes: string[] = []
+        vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+          if (init?.method === "POST") { writes.push(path); return Response.json({ ok: true, voted: true }) }
+          if (path.endsWith("/gallery")) return Response.json({
+            phase, submissions: view.submissions.map(s => ({ ...s, ...draft })),
+          })
+          return Response.json({ ...view, [field]: new Date(Date.now() - 1000).toISOString(), now: now ?? new Date().toISOString() })
+        })
+        const t = roomMessages[locale]
+        const controls = () => [...el.querySelectorAll("button")].filter(b =>
+          phase === "open" ? b.textContent === t.sendDesign : b.hasAttribute("aria-pressed"))
+        await render(h(RoomClient, { code: room.code }), locale)
+        expect(controls().filter(b => !b.disabled)).toHaveLength(0)
+        expect(el.querySelector("[role=alert]")?.textContent).toContain(t.errors.malformed)
+        now = undefined
+        await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+        expect(controls().filter(b => !b.disabled)).toHaveLength(0)
+        expect(writes).toEqual([])
+      })
+  }
+}
