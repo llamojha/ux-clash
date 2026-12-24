@@ -493,12 +493,23 @@ async function seatLoss(locale, vp) {
     await P.page.getByRole("button", { name: new RegExp(t.details) }).waitFor({ timeout: 15000 })
     await typeDraft(P, "<p>Zoe draft</p>")
     await sleep(1200)
+    // Hold the room poll so the submit (not the poll) is what meets the deleted seat.
+    const held = []
+    await P.page.route(`**/api/rooms/${code}`, async (route) => {
+      if (route.request().method() !== "GET") return route.continue()
+      await new Promise((r) => held.push(r))
+      await route.continue().catch(() => {})
+    })
     await P.context.clearCookies({ path: "/api/rooms" })
     await submitDesign(P)
     await P.page.getByRole("alert").filter({ hasText: t.errors.no_seat }).first().waitFor({ timeout: 10000 })
     check("deleted seat on submit: localized message and rejoin link", await P.page.getByRole("link", { name: t.rejoin }).count() >= 1)
     check("deleted seat: draft kept locally", JSON.stringify(await draft(P, code)).includes("Zoe draft"))
     check("deleted seat: no sign-in offered", !(await text(P)).includes(MSG[locale].login))
+    await P.page.unroute(`**/api/rooms/${code}`)
+    held.forEach((r) => r())
+    await P.page.locator("#nickname").waitFor({ timeout: 10000 })
+    check("after the poll resumes the lost seat falls back to the join form", true)
   } catch (e) {
     check("seat loss run completed", false, e.message.split("\n")[0])
     await shot(P, "fail")
@@ -537,10 +548,10 @@ async function publicChecks(vp) {
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "mobile", width: 360, height: 740 }]
 try {
   for (const hostLang of ["es", "en"]) for (const vp of VIEWPORTS) {
-    if (only && only !== `${hostLang}-${vp.name}`) continue
+    if (only && only !== `${hostLang}-${vp.name}`) continue // E2E_ONLY=extras skips journeys
     await runJourney(hostLang, vp)
   }
-  if (!only) {
+  if (!only || only === "extras") {
     for (const vp of VIEWPORTS) {
       await stubTests("es", vp)
       await stubTests("en", vp)
