@@ -4,12 +4,16 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { roomsApi } from "./rooms-api"
-import { ERROR_COPY, errorKind, type RoomErrorKind } from "./types"
+import { useLocale } from "@/lib/i18n/provider"
+import { roomMessages } from "@/lib/i18n/rooms"
+import { RoomAlert } from "./room-alert"
+import { roomError, type RoomError } from "./types"
 
-export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Promise<void> }) {
+export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Promise<unknown> }) {
+  const t = roomMessages[useLocale()]
   const [nickname, setNickname] = useState("")
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<RoomErrorKind | null>(null)
+  const [error, setError] = useState<RoomError | null>(null)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -21,7 +25,9 @@ export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Pro
       await roomsApi.join(code, name)
       await onJoined()
     } catch (err) {
-      setError(errorKind(err))
+      const failure = roomError(err)
+      setError(failure)
+      if (failure.kind.startsWith("nickname") || failure.field === "nickname") document.getElementById("nickname")?.focus()
     } finally {
       setBusy(false)
     }
@@ -29,12 +35,12 @@ export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Pro
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-sm space-y-4" aria-busy={busy}>
-      <h1 className="text-2xl font-bold tracking-tight">Únete a la clase</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t.join}</h1>
       <p className="text-muted-foreground text-sm">
-        Código de la clase: <span className="text-foreground font-mono font-semibold tracking-widest">{code}</span>
+        {t.roomCode}: <span className="text-foreground font-mono font-semibold tracking-widest">{code}</span>
       </p>
       <div className="space-y-1.5">
-        <label htmlFor="nickname" className="text-sm font-semibold">Tu apodo</label>
+        <label htmlFor="nickname" className="text-sm font-semibold">{t.nickname}</label>
         <Input
           id="nickname"
           value={nickname}
@@ -42,16 +48,16 @@ export function JoinForm({ code, onJoined }: { code: string; onJoined: () => Pro
           maxLength={32}
           autoComplete="off"
           autoFocus
-          aria-invalid={error === "nickname_taken" || error === "nickname_invalid"}
+          aria-invalid={error?.kind.startsWith("nickname") || error?.field === "nickname"}
           aria-describedby="nick-err"
           className="h-10"
         />
       </div>
-      <div id="nick-err" role="alert" className="text-destructive min-h-5 text-sm">
-        {error ? ERROR_COPY[error] : null}
+      <div id="nick-err" className="text-destructive min-h-5 text-sm">
+        <RoomAlert error={error} />
       </div>
       <Button type="submit" size="lg" disabled={busy || !nickname.trim()}>
-        {busy ? "Entrando…" : "Entrar"}
+        {busy ? t.joining : t.enter}
       </Button>
     </form>
   )
