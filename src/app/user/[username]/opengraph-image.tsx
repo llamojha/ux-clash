@@ -1,3 +1,5 @@
+import { entryCount } from "@/lib/i18n/public"
+import { getLocale } from "@/lib/i18n/server"
 import { ImageResponse } from "next/og"
 import { createClient } from "@/lib/supabase/server"
 
@@ -9,6 +11,7 @@ export default async function Image({
 }: {
   params: Promise<{ username: string }>
 }) {
+  const locale = await getLocale()
   const { username } = await params
   const decoded = decodeURIComponent(username)
 
@@ -58,12 +61,12 @@ export default async function Image({
               gap: 32,
             }}
           >
-            <span>{entries} {entries === 1 ? "entry" : "entries"}</span>
+            <span>{entryCount(entries, locale)}</span>
             <span>❤️ {totalLikes}</span>
           </div>
         </div>
       ),
-      { ...size },
+      { ...size, headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     )
   } catch {
     return new Response("", { status: 302, headers: { Location: "/og.png" } })

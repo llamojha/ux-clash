@@ -1,3 +1,4 @@
+import { getMessages } from "@/lib/i18n/server"
 import { PageShell } from "@/components/page-shell"
 import { EmptyState } from "@/components/empty-state"
 import { Swords } from "lucide-react"
@@ -9,7 +10,12 @@ type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
 
 export const dynamic = "force-dynamic"
 
+export async function generateMetadata() {
+  return { title: (await getMessages()).challenges }
+}
+
 export default async function ChallengesPage() {
+  const t = await getMessages()
   const supabase = await createClient()
   const now = new Date().toISOString()
 
@@ -34,9 +40,9 @@ export default async function ChallengesPage() {
     <PageShell>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Retos</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{t.challenges}</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Elige un reto y demuestra tu criterio de UX/UI.
+            {t.browseIntro}
           </p>
         </div>
 
@@ -49,16 +55,16 @@ export default async function ChallengesPage() {
         ) : (
           <EmptyState
             icon={Swords}
-            title="No hay retos activos todavía"
-            description="Los nuevos retos aparecen cada día y cada semana."
+            title={t.none}
+            description={t.schedule}
             href="/leaderboard"
-            cta="Ver el leaderboard"
+            cta={t.seeRank}
           />
         )}
 
         {past.length > 0 && (
           <>
-            <h2 className="text-lg font-semibold pt-6">Retos anteriores</h2>
+            <h2 className="text-lg font-semibold pt-6">{t.past}</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               {past.map((challenge) => (
                 <ChallengeCard key={challenge.id} challenge={challenge} />

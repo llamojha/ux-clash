@@ -1,9 +1,11 @@
 "use client"
 
+import { useMessages } from "@/lib/i18n/provider"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 
 export function LoginButton() {
+  const t = useMessages()
   const handleLogin = () => {
     const supabase = createClient()
     supabase.auth.signInWithOAuth({
@@ -14,7 +16,7 @@ export function LoginButton() {
 
   return (
     <Button variant="outline" size="sm" onClick={handleLogin}>
-      Entrar con GitHub
+      {t.login}
     </Button>
   )
 }

@@ -1,15 +1,19 @@
 "use client"
 
+import { useMessages } from "@/lib/i18n/provider"
 import { useState, useRef, useCallback } from "react"
 import dynamic from "next/dynamic"
 
 const Editor = dynamic(() => import("@monaco-editor/react").then((m) => m.default), {
   ssr: false,
-  loading: () => (
+  loading: function EditorLoading() {
+    const t = useMessages()
+    return (
     <div className="flex h-full items-center justify-center">
-      <p className="text-muted-foreground text-sm">Cargando editor…</p>
+      <p className="text-muted-foreground text-sm">{t.editorLoading}</p>
     </div>
-  ),
+    )
+  },
 })
 
 type Tab = "html" | "css"
@@ -28,6 +32,7 @@ export function CodeEditor({
   defaultCss?: string
   onChange: (code: { html: string; css: string }) => void
 }) {
+  const t = useMessages()
   const [tab, setTab] = useState<Tab>("html")
   const htmlRef = useRef(defaultHtml)
   const cssRef = useRef(defaultCss)
@@ -46,7 +51,7 @@ export function CodeEditor({
 
   return (
     <div className="flex h-full flex-col">
-      <div role="tablist" aria-label="Archivos" className="border-border/50 flex items-center gap-1 border-b px-3 py-1.5">
+      <div role="tablist" aria-label={t.files} className="border-border/50 flex items-center gap-1 border-b px-3 py-1.5">
         {(Object.keys(TAB_CONFIG) as Tab[]).map((t) => (
           <button
             key={t}
@@ -65,6 +70,7 @@ export function CodeEditor({
       </div>
       <div role="tabpanel" aria-label={config.label} className="min-h-0 flex-1">
         <Editor
+          loading={t.editorLoading}
           theme="uxclash"
           beforeMount={(monaco) => {
             monaco.editor.defineTheme("uxclash", {

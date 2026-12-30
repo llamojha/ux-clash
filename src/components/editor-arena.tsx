@@ -21,7 +21,11 @@ import { toast } from "sonner"
 import { CountdownTimer, isChallengeEnded } from "@/components/countdown-timer"
 import { roomsApi } from "@/components/rooms/rooms-api"
 import { RoomTimeAnnouncer } from "@/components/rooms/room-time-announcer"
-import { ERROR_COPY, errorKind } from "@/components/rooms/types"
+import { useLocale, useMessages } from "@/lib/i18n/provider"
+import { roomMessages } from "@/lib/i18n/rooms"
+import { localizeChallenge } from "@/lib/i18n/challenges"
+import { RoomAlert } from "./rooms/room-alert"
+import { roomError, type RoomChallenge, type RoomError } from "./rooms/types"
 import type { Database } from "@/lib/database.types"
 
 type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
@@ -29,11 +33,18 @@ type Challenge = Database["public"]["Tables"]["uxclash_challenges"]["Row"]
 /** Class mode: submit goes to the room (no login), drafts are keyed by room code. */
 export interface EditorRoom {
   code: string
+  blocked?: boolean
+  snapshot: RoomChallenge
   /** The player's already-submitted design, used when there is no local draft. */
   initial: { html: string; css: string } | null
 }
 
 export function EditorArena({ challenge, room }: { challenge: Challenge; room?: EditorRoom }) {
+  const locale = useLocale()
+  const labels = useMessages()
+  const t = roomMessages[locale]
+  const copy = localizeChallenge(room?.snapshot ?? challenge, locale)
+  const [error, setError] = useState<RoomError | null>(null)
   const [code, setCode] = useState({
     html: room?.initial?.html ?? challenge.template_html ?? "",
     css: room?.initial?.css ?? challenge.template_css ?? "",
@@ -52,13 +63,16 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
   // In a room the deadline must flip the UI by itself, not only on the next poll.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!room) return
+    if (!room?.code) return
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
-  }, [room])
+  }, [room?.code])
+  const deadline = Date.parse(challenge.ends_at ?? "")
   const ended = room
-    ? challenge.ends_at != null && Date.parse(challenge.ends_at) <= now
+    ? !(deadline > now)
     : isChallengeEnded(challenge.ends_at)
+  const blocked = ended || !!room?.blocked
+  if (blocked && confirmOpen) setConfirmOpen(false)
   const codeRef = useRef(code)
 
   const [isDragging, setIsDragging] = useState(false)
@@ -117,7 +131,6 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
       if (typeof d?.html !== "string" || typeof d?.css !== "string") return
       // A draft equal to what is already submitted changes nothing.
       codeRef.current = d
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCode(d)
       setEditorKey((k) => k + 1)
     } catch {
@@ -146,28 +159,31 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
   )
 
   const doReset = useCallback(() => {
-    const t = { html: challenge.template_html ?? "", css: challenge.template_css ?? "" }
+    const template = { html: challenge.template_html ?? "", css: challenge.template_css ?? "" }
     if (saveTimer.current) clearTimeout(saveTimer.current)
     try {
       localStorage.removeItem(draftKey)
     } catch {}
-    codeRef.current = t
-    setCode(t)
+    codeRef.current = template
+    setCode(template)
     setEditorKey((k) => k + 1)
     setResetOpen(false)
-    toast.success("Plantilla restablecida")
-  }, [challenge.template_html, challenge.template_css, draftKey])
+    if (room) setSubmitted(false)
+    toast.success(t.resetDone)
+  }, [challenge.template_html, challenge.template_css, draftKey, room, t])
 
   const doSubmit = useCallback(async () => {
     setConfirmOpen(false)
+    if (room && (blocked || deadline <= Date.now())) return
     const { html, css } = codeRef.current
 
+    setError(null)
     setSubmitting(true)
     try {
       if (room) {
         await roomsApi.submit(room.code, { html, css })
-        setSubmitted(true)
-        toast.success("Diseño enviado. Puedes mejorarlo y reenviarlo hasta que acabe el tiempo.")
+        setSubmitted(codeRef.current.html === html && codeRef.current.css === css)
+        toast.success(t.success)
         return
       }
       const res = await fetch("/api/submissions", {
@@ -188,18 +204,18 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
       }
 
       if (res.status === 403) {
-        toast.error("Este reto ya ha finalizado")
+        toast.error(labels.finished)
         return
       }
 
       if (res.status === 409) {
-        toast.error("Ya enviaste una solución para este reto")
+        toast.error(t.duplicate)
         setSubmitted(true)
         return
       }
 
       if (!res.ok) {
-        toast.error("Algo salió mal. Inténtalo de nuevo.")
+        toast.error(labels.errorDetail)
         return
       }
 
@@ -210,38 +226,38 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
       } catch {}
       window.location.href = `/submission/${id}`
     } catch (e) {
-      toast.error(room ? ERROR_COPY[errorKind(e)] : "No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.")
+      if (room) setError(roomError(e))
+      else toast.error(t.errors.network)
     } finally {
       setSubmitting(false)
     }
-  }, [challenge.id, draftKey, room])
+  }, [challenge.id, draftKey, room, labels, t, blocked, deadline])
 
   const handleSubmit = useCallback(async () => {
-    if (ended) return
+    if (blocked || (room && deadline <= Date.now())) return
 
-    const supabase = createClient()
-    const {
-      data: { user },
-    } = room ? { data: { user: true } } : await supabase.auth.getUser()
-
-    if (!user) {
-      supabase.auth.signInWithOAuth({
-        provider: "github",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(window.location.pathname)}`,
-        },
-      })
-      return
+    if (!room) {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        supabase.auth.signInWithOAuth({
+          provider: "github",
+          options: {
+            redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(window.location.pathname)}`,
+          },
+        })
+        return
+      }
     }
 
     const { html, css } = codeRef.current
     if (!html.trim() && !css.trim()) {
-      toast.error("Escribe algo antes de enviar")
+      toast.error(t.write)
       return
     }
 
     setConfirmOpen(true)
-  }, [ended, room])
+  }, [blocked, deadline, room, t])
 
   // Ctrl/Cmd+S only saves the draft (never submits).
   useEffect(() => {
@@ -249,20 +265,20 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault()
         saveDraft()
-        toast.success("Borrador guardado")
+        toast.success(t.saved)
       }
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [saveDraft])
+  }, [saveDraft, t])
 
   const buttonLabel = ended
-    ? room ? "Tiempo agotado" : "Reto finalizado"
+    ? room ? t.ended : labels.finished
     : submitted
-      ? "Enviado"
+      ? t.submitted
       : submitting
-        ? "Enviando…"
-        : room ? "Enviar mi diseño" : "Enviar"
+        ? t.sending
+        : room ? t.sendDesign : t.send
 
   const Chevron = briefOpen ? ChevronUp : ChevronDown
 
@@ -274,20 +290,20 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
           <button
             onClick={() => setBriefOpen(!briefOpen)}
-            className="text-muted-foreground hover:text-accent flex shrink-0 items-center gap-1.5 transition-colors"
+            className="text-muted-foreground hover:text-accent flex min-w-0 items-center gap-1.5 break-words transition-colors"
             aria-expanded={briefOpen}
-            aria-label="Ver detalles del reto"
+            aria-label={`${t.details} · ${copy.title}${copy.original ? ` (${labels.original})` : ""}`}
           >
             <Chevron className="size-4" />
             <h1 className="text-foreground text-sm font-semibold">
-              {challenge.title}
+              {copy.title} {copy.original && <small>({labels.original})</small>}
             </h1>
           </button>
           <Badge variant="outline" className="shrink-0 text-xs">
-            {challenge.viewport === "mobile" ? "Móvil" : challenge.viewport === "desktop" ? "Escritorio" : "Ambos"}
+            {labels[challenge.viewport]}
           </Badge>
           <Badge variant="secondary" className="shrink-0 text-xs">
-            {room ? "Clase" : challenge.type === "daily" ? "Diario" : "Semanal"}
+            {room ? t.classroom : labels[challenge.type]}
           </Badge>
           {challenge.ends_at && (
             <CountdownTimer endsAt={challenge.ends_at} />
@@ -301,41 +317,43 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
             disabled={(submitted && !room) || ended}
           >
             <RotateCcw className="size-3.5" />
-            <span className="hidden sm:inline">Restablecer plantilla</span>
-            <span className="sr-only sm:hidden">Restablecer plantilla</span>
+            <span className="hidden sm:inline">{t.resetTemplate}</span>
+            <span className="sr-only sm:hidden">{t.resetTemplate}</span>
           </Button>
           <Button
             size="sm"
             className="hidden shrink-0 md:inline-flex"
             onClick={handleSubmit}
-            disabled={submitting || submitted || ended}
+            disabled={submitting || submitted || blocked}
           >
             {buttonLabel}
           </Button>
         </div>
 
+        {room && <RoomAlert error={error} code={room.code} />}
         {/* Expanded brief */}
         {briefOpen && (
           <div className="border-border/50 bg-muted/30 grid max-h-[40dvh] gap-4 overflow-auto border-t px-4 py-3 sm:grid-cols-3">
             <div>
               <h2 className="text-muted-foreground mb-1 text-xs font-semibold uppercase tracking-wide">
-                Escenario
+                {labels.scenario}
               </h2>
-              <p className="text-sm leading-relaxed">{challenge.scenario}</p>
+              <p className="text-sm leading-relaxed">{copy.scenario}</p>
             </div>
             <div>
               <h2 className="text-muted-foreground mb-1 text-xs font-semibold uppercase tracking-wide">
-                Objetivo
+                {labels.objective}
               </h2>
-              <p className="text-sm leading-relaxed">{challenge.objective}</p>
+              <p className="text-sm leading-relaxed">{copy.objective}</p>
             </div>
-            {challenge.constraints && (
+            {copy.starter && <p className="text-sm">{copy.starter}</p>}
+            {copy.constraints && (
               <div>
                 <h2 className="text-muted-foreground mb-1 text-xs font-semibold uppercase tracking-wide">
-                  Restricciones
+                  {labels.constraints}
                 </h2>
                 <p className="text-sm leading-relaxed">
-                  {challenge.constraints}
+                  {copy.constraints}
                 </p>
               </div>
             )}
@@ -345,23 +363,23 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
 
       {/* Mobile: one pane at a time */}
       <div className="border-border/50 border-b px-3 py-2 md:hidden">
-        <div role="tablist" aria-label="Panel" className="bg-muted grid grid-cols-2 gap-1 rounded-md p-1">
-          {(["code", "preview"] as const).map((t) => (
+        <div role="tablist" aria-label={t.panel} className="bg-muted grid grid-cols-2 gap-1 rounded-md p-1">
+          {(["code", "preview"] as const).map((tab) => (
             <button
-              key={t}
+              key={tab}
               role="tab"
-              aria-selected={mobileTab === t}
-              onClick={() => setMobileTab(t)}
+              aria-selected={mobileTab === tab}
+              onClick={() => setMobileTab(tab)}
               className={`focus-visible:ring-ring rounded px-3 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 ${
-                mobileTab === t ? "bg-accent text-accent-foreground" : "text-muted-foreground"
+                mobileTab === tab ? "bg-accent text-accent-foreground" : "text-muted-foreground"
               }`}
             >
-              {t === "code" ? "Código" : "Vista previa"}
+              {tab === "code" ? t.code : labels.preview}
             </button>
           ))}
         </div>
         <p className="text-muted-foreground mt-1.5 text-center text-xs">
-          Funciona en móvil, pero se edita mejor en escritorio.
+          {t.hint}
         </p>
       </div>
 
@@ -381,7 +399,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Redimensionar editor y vista previa"
+          aria-label={t.resize}
           aria-valuemin={20}
           aria-valuemax={80}
           aria-valuenow={Math.round(splitPct)}
@@ -407,7 +425,7 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
         <Button
           className="ml-auto"
           onClick={handleSubmit}
-          disabled={submitting || submitted || ended}
+          disabled={submitting || submitted || blocked}
         >
           {buttonLabel}
         </Button>
@@ -416,14 +434,14 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
       <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Restablecer la plantilla?</AlertDialogTitle>
+            <AlertDialogTitle>{t.resetAsk}</AlertDialogTitle>
             <AlertDialogDescription>
-              Perderás tu código actual y volverás al punto de partida del reto.
+              {t.resetWarn}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={doReset}>Restablecer</AlertDialogAction>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={doReset}>{t.reset}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -431,16 +449,16 @@ export function EditorArena({ challenge, room }: { challenge: Challenge; room?: 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Enviar tu solución?</AlertDialogTitle>
+            <AlertDialogTitle>{t.sendAsk}</AlertDialogTitle>
             <AlertDialogDescription>
               {room
-                ? "Podrás volver a enviar una versión mejor hasta que se acabe el tiempo."
-                : "Una vez enviada, no podrás editarla. Asegúrate de que estás conforme con tu diseño antes de continuar."}
+                ? t.again
+                : t.final}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={doSubmit}>Enviar</AlertDialogAction>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction disabled={blocked || submitting} onClick={doSubmit}>{t.send}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

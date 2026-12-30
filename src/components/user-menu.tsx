@@ -1,5 +1,6 @@
 "use client"
 
+import { useMessages } from "@/lib/i18n/provider"
 import { useEffect, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { LoginButton } from "@/components/login-button"
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import type { User } from "@supabase/supabase-js"
 
 export function UserMenu() {
+  const t = useMessages()
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -31,7 +33,7 @@ export function UserMenu() {
 
   const avatar = user.user_metadata?.avatar_url
   const name =
-    user.user_metadata?.user_name || user.user_metadata?.name || "Usuario"
+    user.user_metadata?.user_name || user.user_metadata?.name || t.user
 
   const handleSignOut = () => {
     const supabase = createClient()
@@ -47,7 +49,7 @@ export function UserMenu() {
         <span className="text-sm">{name}</span>
       </a>
       <Button variant="ghost" size="sm" onClick={handleSignOut}>
-        Cerrar sesión
+        {t.logout}
       </Button>
     </div>
   )

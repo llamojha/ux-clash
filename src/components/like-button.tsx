@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useMessages } from "@/lib/i18n/provider"
 import { Heart } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
@@ -16,6 +17,7 @@ export function LikeButton({
   initialLiked: boolean
   size?: "sm" | "lg"
 }) {
+  const t = useMessages()
   const [liked, setLiked] = useState(initialLiked)
   const [count, setCount] = useState(initialCount)
   const [pending, setPending] = useState(false)
@@ -69,7 +71,7 @@ export function LikeButton({
       disabled={pending}
       className="text-muted-foreground hover:text-accent flex items-center gap-1 text-sm transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-pressed={liked}
-      aria-label="Like"
+      aria-label={t.like}
     >
       <Heart
         aria-hidden="true"

@@ -1,3 +1,4 @@
+import { getMessages } from "@/lib/i18n/server"
 import { createClient } from "@/lib/supabase/server"
 import { SubmissionCard } from "@/components/submission-card"
 import type { Database } from "@/lib/database.types"
@@ -9,6 +10,7 @@ export async function ChallengeSubmissions({
 }: {
   challengeId: string
 }) {
+  const t = await getMessages()
   const supabase = await createClient()
 
   const { data: submissions } = await supabase
@@ -23,7 +25,7 @@ export async function ChallengeSubmissions({
     return (
       <div className="border-border rounded-lg border border-dashed p-8 text-center">
         <p className="text-muted-foreground text-sm">
-          Aún no hay submissions para este reto.
+          {t.noSubmissions}
         </p>
       </div>
     )

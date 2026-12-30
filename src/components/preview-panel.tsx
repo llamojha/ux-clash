@@ -1,5 +1,6 @@
 "use client"
 
+import { useMessages } from "@/lib/i18n/provider"
 import { useState, useRef, useEffect, useLayoutEffect } from "react"
 import { Monitor, Smartphone } from "lucide-react"
 import { buildSrcdoc } from "@/lib/srcdoc"
@@ -20,6 +21,7 @@ export function PreviewPanel({
   css: string
   defaultViewport: "mobile" | "desktop" | "both"
 }) {
+  const t = useMessages()
   const [viewport, setViewport] = useState<Viewport>(
     defaultViewport === "both" ? "desktop" : defaultViewport,
   )
@@ -56,12 +58,12 @@ export function PreviewPanel({
     <div className="flex h-full flex-col">
       <div className="border-border/50 flex items-center gap-1 border-b px-3 py-1.5">
         <span className="text-muted-foreground mr-auto text-xs font-medium">
-          Preview
+          {t.preview}
         </span>
         <button
           onClick={() => setViewport("mobile")}
           className={`focus-visible:ring-ring rounded p-1 outline-none focus-visible:ring-2 ${viewport === "mobile" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          aria-label="Vista móvil"
+          aria-label={t.mobileView}
           aria-pressed={viewport === "mobile"}
         >
           <Smartphone className="size-3.5" />
@@ -69,7 +71,7 @@ export function PreviewPanel({
         <button
           onClick={() => setViewport("desktop")}
           className={`focus-visible:ring-ring rounded p-1 outline-none focus-visible:ring-2 ${viewport === "desktop" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"}`}
-          aria-label="Vista escritorio"
+          aria-label={t.desktopView}
           aria-pressed={viewport === "desktop"}
         >
           <Monitor className="size-3.5" />
@@ -92,7 +94,7 @@ export function PreviewPanel({
               transform: `scale(${scale})`,
               transformOrigin: "top left",
             }}
-            title="Vista previa"
+            title={t.preview}
           />
         </div>
       </div>

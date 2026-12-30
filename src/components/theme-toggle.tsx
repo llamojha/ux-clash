@@ -1,5 +1,6 @@
 "use client"
 
+import { useMessages } from "@/lib/i18n/provider"
 import { useSyncExternalStore } from "react"
 import { Moon, Sun } from "lucide-react"
 
@@ -14,6 +15,7 @@ function subscribe(cb: () => void) {
 const isLight = () => document.documentElement.classList.contains("light")
 
 export function ThemeToggle() {
+  const t = useMessages()
   const light = useSyncExternalStore(subscribe, isLight, () => false)
 
   const toggle = () => {
@@ -33,7 +35,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={light ? "Cambiar a tema oscuro" : "Cambiar a tema claro"}
+      aria-label={light ? t.dark : t.light}
       className="text-muted-foreground hover:text-accent inline-flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <Icon className="size-4" aria-hidden="true" />

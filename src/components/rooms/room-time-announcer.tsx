@@ -2,15 +2,19 @@
 
 import { useEffect, useState } from "react"
 
+import { useLocale } from "@/lib/i18n/provider"
+import { roomMessages } from "@/lib/i18n/rooms"
+
 const STEPS = [
-  { at: 300, text: "Quedan 5 minutos" },
-  { at: 60, text: "Queda 1 minuto" },
-  { at: 0, text: "Tiempo agotado, esperando al profesor" },
-]
+  { at: 300, text: "five" },
+  { at: 60, text: "one" },
+  { at: 0, text: "zero" },
+] as const
 
 /** Screen-reader announcements at 5 min / 1 min / 0, plus a visible note once time is up. */
 export function RoomTimeAnnouncer({ endsAt }: { endsAt: string }) {
-  const [text, setText] = useState("")
+  const t = roomMessages[useLocale()]
+  const [text, setText] = useState<typeof STEPS[number]["text"] | null>(null)
   const [over, setOver] = useState(() => Date.parse(endsAt) <= Date.now())
 
   useEffect(() => {
@@ -28,8 +32,8 @@ export function RoomTimeAnnouncer({ endsAt }: { endsAt: string }) {
 
   return (
     <>
-      <span role="status" aria-live="polite" className="sr-only">{text}</span>
-      {over && <span className="text-destructive text-sm font-medium" aria-hidden="true">Tiempo agotado, esperando al profesor</span>}
+      <span role="status" aria-live="polite" className="sr-only">{over ? t.zero : text && t[text]}</span>
+      {over && <span className="text-destructive text-sm font-medium" aria-hidden="true">{t.zero}</span>}
     </>
   )
 }

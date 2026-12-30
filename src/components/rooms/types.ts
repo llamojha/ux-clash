@@ -1,11 +1,11 @@
 // Client-side view of a room. This is the ONLY place that mirrors the server
-// response shape (see rooms-api.ts for the matching requests). Provisional until
-// it is checked against the API contract of Builder A.
+// response shape (see rooms-api.ts for the matching requests).
 
 export type RoomPhase = "lobby" | "open" | "voting" | "closed"
 export type RoomRole = "host" | "seat" | "none"
 
 export interface RoomChallenge {
+  source_slug?: string
   title: string
   scenario: string
   objective: string
@@ -78,33 +78,24 @@ export type RoomErrorKind =
   | "too_large"
   | "invalid"
   | "network"
+  | "not_host"
+  | "no_seat"
+  | "bad_origin"
+  | "no_submission"
+  | "server"
+  | "malformed"
   | "unknown"
 
 export class RoomError extends Error {
-  kind: RoomErrorKind
-  constructor(kind: RoomErrorKind, public serverMessage?: string) {
+  constructor(
+    readonly kind: RoomErrorKind,
+    readonly status?: number,
+    readonly code?: import("@/lib/rooms/errors").RoomErrorCode,
+    readonly field?: string,
+    readonly retryAfter?: number,
+  ) {
     super(kind)
-    this.kind = kind
   }
 }
 
-export const ERROR_COPY: Record<RoomErrorKind, string> = {
-  disabled: "Las clases no están disponibles.",
-  not_found: "No existe una clase con ese código.",
-  expired: "Esta clase ha caducado",
-  full: "La clase está llena (40)",
-  locked: "El profesor ha cerrado la entrada a la clase.",
-  nickname_taken: "Ese apodo ya está en uso",
-  nickname_invalid: "Elige un apodo de 1 a 32 caracteres.",
-  rate_limited: "Hay demasiadas peticiones, espera un momento",
-  bad_phase: "Esa acción no está disponible en esta fase.",
-  time_up: "Se acabó el tiempo para enviar.",
-  forbidden: "No tienes permiso para hacer eso.",
-  own_submission: "No puedes votar tu propio diseño.",
-  too_large: "El contenido es demasiado grande.",
-  invalid: "Revisa los datos e inténtalo de nuevo.",
-  network: "No se pudo conectar. Revisa tu conexión.",
-  unknown: "Algo salió mal. Inténtalo de nuevo.",
-}
-
-export const errorKind = (e: unknown): RoomErrorKind => (e instanceof RoomError ? e.kind : "unknown")
+export const roomError = (e: unknown) => e instanceof RoomError ? e : new RoomError("unknown")

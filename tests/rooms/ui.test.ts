@@ -43,7 +43,7 @@ async function advance(ms: number) {
 it("offers close only in phases accepted by the phase endpoint", () => {
   for (const phase of ["lobby", "open", "voting", "closed"] as const) {
     act(() => root.render(createElement(HostPanel, {
-      room: { ...room, phase, role: "host" }, skewMs: 0, refresh: async () => {},
+      room: { ...room, phase, role: "host" }, skewMs: 0, refresh: async () => true,
     })))
     expect(container.textContent?.includes("Cerrar clase"), phase).toBe(phase === "open" || phase === "voting")
     if (phase === "lobby") expect(container.textContent).toContain("Empezar")
@@ -52,7 +52,7 @@ it("offers close only in phases accepted by the phase endpoint", () => {
 
 function Poll() {
   const { room: current, error } = useRoom(room.code)
-  return [current?.code, error].join("/")
+  return [current?.code, error?.kind].join("/")
 }
 
 it.each(["expired", "not_found", "disabled"] as const)("drops cached room and stops on %s", async (kind) => {
@@ -70,7 +70,7 @@ it.each(["expired", "not_found", "disabled"] as const)("drops cached room and st
 
 function Gallery() {
   const { items, error } = useGallery({ ...room }, true)
-  return error ?? (items ? "loaded" : "loading")
+  return error?.kind ?? (items ? "loaded" : "loading")
 }
 
 it("recovers a student's gallery with unchanged metadata and stops after success", async () => {
@@ -115,4 +115,37 @@ it("does not retry forbidden galleries", async () => {
   await act(async () => root.render(createElement(Gallery)))
   await advance(60000)
   expect(gallery).toHaveBeenCalledTimes(1)
+})
+
+it("honors Retry-After and bounds repeated room failures", async () => {
+  const get = vi.spyOn(roomsApi, "get").mockRejectedValue(new RoomError("rate_limited", 429, "rate_limited", undefined, 30))
+  await act(async () => root.render(createElement(Poll)))
+  await advance(29999)
+  expect(get).toHaveBeenCalledTimes(1)
+  await advance(1)
+  expect(get).toHaveBeenCalledTimes(2)
+  await advance(180000)
+  expect(get).toHaveBeenCalledTimes(4)
+})
+
+it("stops automatic polling on a malformed room", async () => {
+  const get = vi.spyOn(roomsApi, "get").mockRejectedValue(new RoomError("malformed", 200))
+  await act(async () => root.render(createElement(Poll)))
+  await advance(60000)
+  expect(container.textContent).toBe("/malformed")
+  expect(get).toHaveBeenCalledTimes(1)
+})
+
+it("does not let a visible tab bypass Retry-After", async () => {
+  const get = vi.spyOn(roomsApi, "get").mockRejectedValue(new RoomError("rate_limited", 429, "rate_limited", undefined, 30))
+  await act(async () => root.render(createElement(Poll)))
+  expect(get).toHaveBeenCalledTimes(1)
+  await advance(1000)
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+  expect(get).toHaveBeenCalledTimes(1)
+  await advance(29000)
+  expect(get).toHaveBeenCalledTimes(2)
+  await advance(1000)
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+  expect(get).toHaveBeenCalledTimes(2)
 })

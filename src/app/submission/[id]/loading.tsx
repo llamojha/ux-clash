@@ -1,8 +1,11 @@
+import { getMessages } from "@/lib/i18n/server"
 import { PageShell } from "@/components/page-shell"
 
-export default function SubmissionLoading() {
+export default async function SubmissionLoading() {
+  const t = await getMessages()
   return (
     <PageShell className="max-w-7xl">
+      <span className="sr-only" role="status">{t.loading}</span>
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
         <div className="bg-muted min-h-[60vh] flex-1 animate-pulse rounded-lg" />
         <div className="w-full space-y-6 lg:w-72 lg:shrink-0">
