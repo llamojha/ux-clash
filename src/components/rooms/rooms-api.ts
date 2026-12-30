@@ -88,22 +88,30 @@ function view(v: unknown, code: string): v is RoomView {
     submissions(v.submissions, false)
 }
 
-type Check = (body: Record<string, unknown>) => boolean
+const READ_TIMEOUT_MS = 15_000
+
+type Check =(body: Record<string, unknown>) => boolean
 
 async function call<T>(path: string, valid: Check, data?: unknown): Promise<T> {
   let res: Response
+  // Reads time out so a hung GET cannot pin the busy state or the poll chain.
+  // Mutations are not aborted: a retry could repeat a write that already landed.
+  const abort = data === undefined ? new AbortController() : undefined
+  const timer = abort && setTimeout(() => abort.abort(), READ_TIMEOUT_MS)
   try {
     res = await fetch(path, {
       cache: "no-store",
       credentials: "same-origin",
-      ...(data === undefined ? {} : {
+      ...(abort ? { signal: abort.signal } : {
         method: "POST", body: JSON.stringify(data), headers: { "Content-Type": "application/json" },
       }),
     })
   } catch {
+    clearTimeout(timer)
     throw new RoomError("network")
   }
   const body: unknown = await res.json().catch(() => null)
+  clearTimeout(timer)
   if (!res.ok) throw failure(res, body)
   if (!record(body) || !valid(body)) throw new RoomError("malformed", res.status)
   return body as T
